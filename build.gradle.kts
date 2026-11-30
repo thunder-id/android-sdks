@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "dev.thunderid"
-version = "1.15.1"
+version = "1.16.0"
 
 android {
     namespace = "dev.thunderid.android"
@@ -78,7 +78,7 @@ afterEvaluate {
                 from(components["release"])
                 groupId = "dev.thunderid"
                 artifactId = "android"
-                version = "1.15.1"
+                version = "1.16.0"
             }
         }
     }

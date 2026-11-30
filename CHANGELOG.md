@@ -1,3 +1,10 @@
+## 1.16.0
+
+### 🚀 Features
+* Add personal agent self-service by @sajitha-tj in https://github.com/thunder-id/android-sdks/pull/62
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.15.1...v1.16.0
+
 ## 1.15.1
 
 ### 🐛 Bug Fixes

@@ -18,6 +18,10 @@ package dev.thunderid.android
  * @property format The encoding. Defaults to [TelemetryFormat.OTLP].
  * @property mapping The template for [TelemetryFormat.MAPPING].
  * @property prefix A product prefix added to every name, such as `acme` for `acme.application.create`.
+ * @property singularWords Words that end in `s` but are not plurals, such as `cors`, `sms` or `news`, so
+ * they are never read as a collection, in screen names and API events alike, matched without regard to
+ * case. Without `listOf("cors")`, `PUT /server-config/cors` is `cor.update`; with it,
+ * `server-config.update`. Defaults to none.
  * @property context Codes added to every event, such as the product, the plan tier or the region. In the
  * OTLP format they are resource attributes, so `service.name` here names the service.
  * @property consent When set, nothing is sent until it returns `true`. Events wait in memory until then,
@@ -34,6 +38,7 @@ data class TelemetryConfig(
     val format: TelemetryFormat = TelemetryFormat.OTLP,
     val mapping: TelemetryMapping? = null,
     val prefix: String? = null,
+    val singularWords: List<String> = emptyList(),
     val context: Map<String, String> = emptyMap(),
     val consent: (() -> Boolean)? = null,
     val identity: TelemetryIdentityConfig = TelemetryIdentityConfig(),
@@ -70,9 +75,11 @@ enum class TelemetryBatch {
  *
  * @property template The shape of one event. String values may hold `{{path}}` expressions read from the
  * event, with filters: `uuid` (the value when it is a UUID, lower-cased), `lookup: <table>` (the value's
- * entry in [tables]) and `date` (an ISO 8601 time as milliseconds since the epoch). A string that is a
- * single expression keeps the value's type. A key starting with `...` spreads an object value into its
- * parent. An expression that reads nothing leaves its key out.
+ * entry in [tables]), `date` (an ISO 8601 time as milliseconds since the epoch) and `default: <text>` (the
+ * text when the value reads nothing, as in `{{attributes.page | default: /}}`; everything after the first
+ * `:` is the text, so it may hold a URL). A string that is a single expression keeps the value's type. A
+ * key starting with `...` spreads an object value into its parent. An expression that reads nothing
+ * leaves its key out.
  * @property tables Lookup tables for the `lookup` filter.
  * @property batch Whether a batch is one array or one request per event.
  */

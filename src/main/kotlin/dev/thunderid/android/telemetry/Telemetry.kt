@@ -63,6 +63,7 @@ internal class Telemetry(
     private val dependencies: TelemetryDependencies,
 ) {
     private val names = TelemetryNames(config.prefix)
+    private val singularWords = config.singularWords.map { it.lowercase() }.toSet()
     private val encoder = TelemetryEncoder(config.format, config.mapping)
     private val apiRules =
         TelemetryApiRules(
@@ -71,6 +72,7 @@ internal class Telemetry(
             config.apiEvents.kinds,
             config.apiEvents.addressWords,
             config.apiEvents.actions,
+            config.singularWords,
         )
     private val lock = Any()
 
@@ -79,14 +81,24 @@ internal class Telemetry(
     private var queue = ArrayList<TelemetryEvent>()
     private var timer: Job? = null
 
+    /**
+     * The route pattern of the page the user is on, added to every event; `null` before the first page and
+     * on a page that `pages.exclude` hides.
+     */
+    @Volatile
+    private var currentPage: String? = null
+
     /** Set by [stop]: nothing more is queued or scheduled. */
     private var stopped = false
 
     /** Reports a page view from its route pattern, such as `/applications/:id`. */
     fun page(pattern: String) {
         val pages = config.pages
-        if (!pages.enabled || TelemetryNames.matchesAny(pattern, pages.exclude)) return
-        add(TelemetryEventKind.PAGE, pages.names[pattern] ?: TelemetryNames.pageName(pattern), pattern, emptyMap())
+        val excluded = TelemetryNames.matchesAny(pattern, pages.exclude)
+        currentPage = if (excluded) null else pattern
+        if (!pages.enabled || excluded) return
+        val name = pages.names[pattern] ?: TelemetryNames.pageName(pattern, singularWords)
+        add(TelemetryEventKind.PAGE, name, pattern, emptyMap())
     }
 
     /**
@@ -298,6 +310,8 @@ internal class Telemetry(
                 kind = kind,
                 name = names.full(name),
                 timestamp = TIMESTAMP.format(Instant.ofEpochMilli(dependencies.clock())),
+                // The page it happened on, read now, before a later navigation.
+                page = currentPage,
                 route = route,
                 data = data,
                 identity = identity,

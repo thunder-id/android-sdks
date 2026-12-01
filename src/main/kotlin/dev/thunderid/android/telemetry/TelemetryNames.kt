@@ -62,11 +62,18 @@ internal class TelemetryNames(
         /**
          * The singular of a collection's path segment: `applications` is `application`, `policies` is
          * `policy`, and a word that is not a collection stays as it is.
+         *
+         * @param segment The path segment, lower case.
+         * @param singularWords Words that end in `s` but are not plurals, such as `cors`, from configuration.
          */
-        fun singular(segment: String): String =
+        fun singular(
+            segment: String,
+            singularWords: Set<String> = emptySet(),
+        ): String =
             when {
-                // A word ending in `-ss` (`access`) or `-us` (`status`) is not a plural.
-                segment.endsWith("ss") || segment.endsWith("us") -> segment
+                // A word ending in `-ss` (`access`) or `-us` (`status`), or one configured as singular, is not
+                // a plural.
+                segment.endsWith("ss") || segment.endsWith("us") || segment in singularWords -> segment
 
                 segment.endsWith("ies") -> segment.dropLast(3) + "y"
 
@@ -78,7 +85,10 @@ internal class TelemetryNames(
             }
 
         /** Whether a path segment names a collection: a plural word. */
-        fun isCollection(segment: String): Boolean = singular(segment) != segment
+        fun isCollection(
+            segment: String,
+            singularWords: Set<String> = emptySet(),
+        ): Boolean = singular(segment, singularWords) != segment
 
         /** Whether a route segment is a parameter, such as `:id` or `{id}`. */
         fun isParameter(segment: String): Boolean =
@@ -90,25 +100,39 @@ internal class TelemetryNames(
          * - `/applications` is `application.list-view`;
          * - `/applications/:id` is `application.detail-view`;
          * - `/applications/create` and `/applications/:id/status` are `application.create-view` and
-         *   `application.status-view`;
+         *   `application.status-view`, and `/applications/:id/settings` is `setting.list-view`;
+         * - `/applications/types`, a collection right below another with no id between them, is a view of
+         *   the first: `application.types-view`;
          * - `/organizations/:org/home` is `organization.home-view`, and `/` is `app.home-view`.
+         *
+         * @param pattern The route pattern.
+         * @param singularWords Words that end in `s` but are not plurals, from configuration.
          */
-        fun pageName(pattern: String): String {
+        fun pageName(
+            pattern: String,
+            singularWords: Set<String> = emptySet(),
+        ): String {
             val segments = pattern.split("/").filter { it.isNotEmpty() }
             if (segments.isEmpty()) return "app.home-view"
             val last = segments.last()
 
             fun owner(before: Int): String {
                 for (i in before downTo 0) {
-                    if (!isParameter(segments[i])) return singular(segments[i])
+                    if (!isParameter(segments[i])) return singular(segments[i], singularWords)
                 }
                 return "app"
             }
-            return when {
-                isParameter(last) -> "${owner(segments.size - 2)}.detail-view"
-                isCollection(last) -> "${singular(last)}.list-view"
-                else -> "${owner(segments.size - 2)}.$last-view"
+            if (isParameter(last)) return "${owner(segments.size - 2)}.detail-view"
+            if (isCollection(last, singularWords)) {
+                val before = segments.getOrNull(segments.size - 2)
+                // A collection right below another, with no id between them, belongs to it: `/applications/types`
+                // is the applications' types page, not a list of types of its own.
+                if (before != null && !isParameter(before) && isCollection(before, singularWords)) {
+                    return "${singular(before, singularWords)}.$last-view"
+                }
+                return "${singular(last, singularWords)}.list-view"
             }
+            return "${owner(segments.size - 2)}.$last-view"
         }
     }
 }

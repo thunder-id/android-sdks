@@ -65,6 +65,7 @@ internal class TelemetryEncoder(
                         "event.kind" to event.kind.value,
                         "event.name" to event.name,
                         "organization.id" to event.identity.organizationId,
+                        "page.route" to event.page,
                         "url.template" to event.route,
                         "user.id" to event.identity.userId,
                         "os.name" to event.os?.name,
@@ -179,18 +180,22 @@ internal class TelemetryEncoder(
      *
      * - `uuid`: the value when it is a UUID, lower-cased, else nothing;
      * - `lookup: <table>`: the value's entry in one of the mapping's tables;
-     * - `date`: an ISO 8601 time as milliseconds since the epoch.
+     * - `date`: an ISO 8601 time as milliseconds since the epoch;
+     * - `default: <text>`: the value, or the text when the value reads nothing, as in
+     *   `{{attributes.page | default: /}}`.
      */
     private fun applyFilter(
         filter: String,
         value: Any?,
     ): Any? {
         val name = filter.substringBefore(":").trim()
+        // Everything after the first `:`, so an argument may hold one, as a URL does.
         val argument = filter.substringAfter(":", "").trim()
         return when (name) {
             "uuid" -> (value as? String)?.takeIf { UUID.matches(it) }?.lowercase()
             "lookup" -> (value as? String)?.let { mapping?.tables?.get(argument)?.get(it) }
             "date" -> (value as? String)?.let { epochMillis(it) }
+            "default" -> if (value == null || value == "") argument else value
             else -> value
         }
     }

@@ -604,6 +604,57 @@ class TelemetryTest {
         }
 
     @Test
+    fun `reads configured singular words as one thing, in page names and API events`() =
+        runTest {
+            val plain = recorder(json())
+            plain.telemetry.page("/server-config/cors")
+            plain.telemetry.api("PUT", "https://api.example.com/server-config/cors", "{}", 200, null)
+            plain.telemetry.flush()
+            runCurrent()
+            assertEquals(listOf("cor.list-view", "cor.update"), plain.names())
+
+            val configured = recorder(json().copy(singularWords = listOf("CORS")))
+            configured.telemetry.page("/server-config/cors")
+            configured.telemetry.api("PUT", "https://api.example.com/server-config/cors", "{}", 200, null)
+            configured.telemetry.flush()
+            runCurrent()
+            assertEquals(listOf("server-config.cors-view", "server-config.update"), configured.names())
+        }
+
+    @Test
+    fun `adds the page the user is on to every event, and none for an excluded page`() =
+        runTest {
+            val recorder = recorder(json().copy(pages = TelemetryKindConfig(exclude = listOf("/secret/**"))))
+            with(recorder.telemetry) {
+                auth(TelemetryAuthAction.SIGN_IN)
+                page("/applications/:id")
+                api("POST", "https://api.example.com/groups", "{}", 201, null)
+                link("https://docs.example.com/guides")
+                auth(TelemetryAuthAction.SIGN_OUT)
+                page("/secret/:token")
+                track("report.download")
+                flush()
+            }
+            runCurrent()
+            val pages =
+                recorder.batches[0].map { event ->
+                    val attributes = event.asJsonObject.getAsJsonObject("attributes")
+                    event.asJsonObject["name"].asString to attributes["page"]?.asString
+                }
+            assertEquals(
+                listOf(
+                    "auth.sign-in" to null,
+                    "application.detail-view" to "/applications/:id",
+                    "group.create" to "/applications/:id",
+                    "link.open" to "/applications/:id",
+                    "auth.sign-out" to "/applications/:id",
+                    "report.download" to null,
+                ),
+                pages,
+            )
+        }
+
+    @Test
     fun `an event has the documented json shape`() =
         runTest {
             val recorder = Recorder(json(), backgroundScope, identity = { TelemetryIdentity(userId = USER) })
@@ -615,7 +666,7 @@ class TelemetryTest {
             assertTrue(Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$").matches(event["timestamp"].asString))
             val attributes = event.getAsJsonObject("attributes")
             // No organization claim: no organization, and no other claim stands in for it.
-            assertEquals(listOf("data", "route", "user", "os"), attributes.keySet().toList())
+            assertEquals(listOf("data", "page", "route", "user", "os"), attributes.keySet().toList())
             assertEquals(JsonObject(), attributes["data"])
         }
 }

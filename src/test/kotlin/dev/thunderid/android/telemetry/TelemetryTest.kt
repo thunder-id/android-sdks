@@ -43,6 +43,9 @@ internal class Recorder(
     sender: TelemetrySender? = null,
 ) {
     val batches = CopyOnWriteArrayList<JsonArray>()
+
+    /** Every body sent, as sent, including one that is not an event array. */
+    val bodies = CopyOnWriteArrayList<String>()
     val tokens = CopyOnWriteArrayList<String?>()
     val telemetry =
         Telemetry(
@@ -53,6 +56,7 @@ internal class Recorder(
                 token = { "app-token" },
                 sender =
                     sender ?: TelemetrySender { body, token ->
+                        bodies += body
                         batches += JsonParser.parseString(body).asJsonArray
                         tokens += token
                     },

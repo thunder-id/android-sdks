@@ -66,9 +66,14 @@ class TelemetryApiVectorsTest {
                         }
                     }
                 val expected = case["expect"]?.takeUnless { it.isJsonNull }
-                if (!same(expected, actual)) {
+                // A body that is not an event array never reaches `batches`, and a vector with no event
+                // sends no body at all, so either fails the vector here.
+                val malformed =
+                    recorder.bodies.size != recorder.batches.size || (expected == null && recorder.bodies.isNotEmpty())
+                if (malformed || !same(expected, actual)) {
                     failures +=
-                        "${case["config"].asString} ${case["method"].asString} ${case["path"].asString}: expected $expected, got $actual"
+                        "${case["config"].asString} ${case["method"].asString} ${case["path"].asString}: expected $expected, got $actual" +
+                        if (malformed) " (unexpected body sent: ${recorder.bodies})" else ""
                 }
             }
             assertTrue("${failures.size} of ${cases.size()} vectors differ:\n" + failures.joinToString("\n"), failures.isEmpty())

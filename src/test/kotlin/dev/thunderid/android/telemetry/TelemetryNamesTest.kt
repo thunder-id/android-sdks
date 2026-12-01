@@ -36,6 +36,25 @@ class TelemetryNamesTest {
     }
 
     @Test
+    fun `names a collection right below another as a view of the first`() {
+        assertEquals("application.types-view", TelemetryNames.pageName("/applications/types"))
+        assertEquals("application.types-view", TelemetryNames.pageName("/organizations/:org/applications/types"))
+        // An id between them still makes the lower one a collection of its own.
+        assertEquals("application.list-view", TelemetryNames.pageName("/projects/:project/applications"))
+        assertEquals("setting.list-view", TelemetryNames.pageName("/applications/:id/settings"))
+    }
+
+    @Test
+    fun `keeps configured singular words as they are`() {
+        val words = setOf("cors", "sms")
+        assertEquals("cor", TelemetryNames.singular("cors"))
+        assertEquals("cors", TelemetryNames.singular("cors", words))
+        assertFalse(TelemetryNames.isCollection("sms", words))
+        assertEquals("setting.sms-view", TelemetryNames.pageName("/settings/sms", words))
+        assertEquals("application.list-view", TelemetryNames.pageName("/applications", words))
+    }
+
+    @Test
     fun `adds the prefix to a full name only when one is set`() {
         assertEquals("acme.application.create", TelemetryNames("acme").full("application.create"))
         assertEquals("application.create", TelemetryNames(null).full("application.create"))

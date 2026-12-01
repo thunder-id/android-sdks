@@ -21,6 +21,7 @@ internal val SAMPLE_EVENT =
         kind = TelemetryEventKind.API,
         name = "acme.application.create",
         timestamp = "2026-01-02T03:04:05.000Z",
+        page = null,
         route = "/applications",
         data = mapOf("resource_type" to "application"),
         identity = TelemetryIdentity(userId = "not-a-uuid", organizationId = "B3A1C2D4-0000-4000-8000-000000000001"),
@@ -144,6 +145,39 @@ class TelemetryEncoderTest {
         assertEquals("event acme.application.create at /applications", mapped["label"].asString)
         assertEquals(JsonParser.parseString("""["api"]"""), mapped["tags"])
         assertEquals(1, mapped["fixed"].asInt)
+    }
+
+    @Test
+    fun `fills an expression that reads nothing from its default, which may hold a colon`() {
+        val encoder =
+            TelemetryEncoder(
+                TelemetryFormat.MAPPING,
+                TelemetryMapping(
+                    tables = mapOf("pages" to mapOf("/groups/:id" to "group")),
+                    template =
+                        mapOf(
+                            "page" to "https://app.example.com{{attributes.page | default: /}}",
+                            "route" to "{{attributes.route | default: https://app.example.com/}}",
+                            "area" to "{{attributes.page | lookup: pages}}",
+                        ),
+                ),
+            )
+        assertEquals(
+            listOf("""[{"page":"https://app.example.com/","route":"/applications"}]"""),
+            encoder.encode(listOf(SAMPLE_EVENT)),
+        )
+        assertEquals(
+            listOf("""[{"page":"https://app.example.com/groups/:id","route":"https://app.example.com/","area":"group"}]"""),
+            encoder.encode(listOf(SAMPLE_EVENT.copy(page = "/groups/:id", route = null))),
+        )
+    }
+
+    @Test
+    fun `sends the page as page dot route in OpenTelemetry`() {
+        val body = TelemetryEncoder(TelemetryFormat.OTLP).encode(listOf(SAMPLE_EVENT.copy(page = "/applications/:id"))).single()
+        assertTrue(body.contains("""{"key":"page.route","value":{"stringValue":"/applications/:id"}}"""))
+        val none = TelemetryEncoder(TelemetryFormat.OTLP).encode(listOf(SAMPLE_EVENT)).single()
+        assertFalse(none.contains("page.route"))
     }
 
     @Test

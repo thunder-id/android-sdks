@@ -59,6 +59,7 @@ private enum class Change(
  * @param addressWords Words that, right after a collection, start an address, such as `tree`.
  * @param actions Words that, ending a POST to a sub-collection, are an action on the parent, such as
  * `suspend`.
+ * @param singularWords Words that end in `s` but are not plurals, such as `cors`, so never a collection.
  */
 internal class TelemetryApiRules(
     private val bases: List<String>,
@@ -66,10 +67,12 @@ internal class TelemetryApiRules(
     kinds: List<String> = emptyList(),
     addressWords: List<String> = emptyList(),
     actions: List<String> = emptyList(),
+    singularWords: List<String> = emptyList(),
 ) {
     private val kinds = kinds.map { it.lowercase() }.toSet()
     private val addressWords = addressWords.map { it.lowercase() }.toSet()
     private val actions = actions.map { it.lowercase() }.toSet()
+    private val singularWords = singularWords.map { it.lowercase() }.toSet()
 
     /**
      * Names a call, or returns `null` when it is not reported.
@@ -107,6 +110,13 @@ internal class TelemetryApiRules(
      */
     fun literalPath(url: String): String? = pathBelowBase(url)?.let { path -> join(path.map { it.lowercase() }) }
 
+    /** Whether a segment names a collection, such as `applications`, and is not an action. */
+    private fun isCollection(segment: String): Boolean =
+        segment.length > 2 &&
+            WORD.matches(segment) &&
+            !isChangeWord(segment) &&
+            TelemetryNames.isCollection(segment.lowercase(), singularWords)
+
     /** Names a change from its method and path segments, or returns `null` when no rule fits. */
     private fun name(
         verb: String,
@@ -141,7 +151,7 @@ internal class TelemetryApiRules(
         var parent: String? = null
         while (true) {
             val collection = path[index].lowercase()
-            val type = TelemetryNames.singular(collection)
+            val type = TelemetryNames.singular(collection, singularWords)
             route.add(collection)
             index += 1
             val data: Map<String, String> = if (parent != null) mapOf(PARENT_TYPE to parent) else emptyMap()
@@ -328,13 +338,6 @@ internal class TelemetryApiRules(
         /** Whether a segment starts with a word of the naming scheme, such as `update-credentials`. */
         private fun isChangeWord(segment: String): Boolean =
             WORD.matches(segment) && segment.lowercase().substringBefore('-') in CHANGE_WORDS
-
-        /** Whether a segment names a collection, such as `applications`, and is not an action. */
-        private fun isCollection(segment: String): Boolean =
-            segment.length > 2 &&
-                WORD.matches(segment) &&
-                !isChangeWord(segment) &&
-                TelemetryNames.isCollection(segment.lowercase())
 
         /** Whether [code] has the server's error code format, such as `APP-1023`. */
         fun isErrorCode(code: String?): Boolean = code != null && ERROR_CODE.matches(code)

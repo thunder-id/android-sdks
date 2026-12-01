@@ -168,6 +168,14 @@ no request or response body is sent. Anything specific to your API comes from `a
 - `actions` lists words, such as `suspend`, that end a POST to a sub-collection as an action on the
   parent, besides `add`, `create`, `delete`, `remove` and `update`.
 
+Words that end in `s` but are not plurals, such as `cors` or `sms`, go in the top-level `singularWords`
+so they are never read as a collection, in screen names and API events alike: with
+`singularWords = listOf("cors")`, `PUT /server-config/cors` is `server-config.update` rather than
+`cor.update`. Every event carries the route pattern of the screen the user was on when it happened
+(`page.route` in OpenTelemetry), unset before the first screen and on a screen `pages.exclude` hides.
+With `format = TelemetryFormat.MAPPING`, a template expression can fall back to a fixed text when it
+reads nothing, as in `{{attributes.page | default: /}}`.
+
 `client.track(name, data)` reports anything else. The endpoint gets the app's access token only when it
 shares the origin of `baseUrl`; set `token` to send a fixed token instead, or `TelemetryToken.None`. In
 backend mode the backend keeps the tokens, so the endpoint never gets an access token, even on the origin

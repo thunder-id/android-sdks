@@ -31,6 +31,9 @@ internal data class TelemetryOs(
  *
  * @property name The full name, with the prefix.
  * @property timestamp When it happened, as an ISO 8601 string in UTC with milliseconds.
+ * @property page The route pattern of the page the user was on when the event happened, such as
+ * `/applications/:id`, on every kind of event; `null` before the first page view and on a page that
+ * `pages.exclude` hides.
  * @property route The route pattern of a page, or the path template of an API call, never the URL itself.
  * @property data Codes about the event: a resource type, an HTTP status, an error code, a link's host.
  * @property context The configured context codes.
@@ -40,6 +43,7 @@ internal data class TelemetryEvent(
     val kind: TelemetryEventKind,
     val name: String,
     val timestamp: String,
+    val page: String?,
     val route: String?,
     val data: Map<String, String>,
     val identity: TelemetryIdentity,
@@ -53,6 +57,7 @@ internal data class TelemetryEvent(
     fun toMap(): Map<String, Any?> {
         val attributes =
             linkedMapOf<String, Any?>("data" to data).apply {
+                page?.let { put("page", it) }
                 route?.let { put("route", it) }
                 identity.userId?.let { put("user", mapOf("id" to it)) }
                 identity.organizationId?.let { put("organization", mapOf("id" to it)) }

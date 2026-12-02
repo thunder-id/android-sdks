@@ -1,3 +1,12 @@
+## 1.17.0
+
+### 🚀 Features
+* Add opt-in usage telemetry by @bhagyasakalanka in https://github.com/thunder-id/android-sdks/pull/64
+### ✨ Improvements
+* Name nested collection pages, add singular words, the event page and a default filter by @bhagyasakalanka in https://github.com/thunder-id/android-sdks/pull/72
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.16.0...v1.17.0
+
 ## 1.16.0
 
 ### 🚀 Features

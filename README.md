@@ -41,14 +41,13 @@ dependencies {
 
 ## Other OpenID Connect providers
 
-Redirect-based sign-in also works with any standards-compliant OpenID Connect provider. Set `baseUrl` to
-the provider's tenant root and `endpoints.wellKnown` to the provider's discovery URL. The SDK reads that
-document and takes the authorization, token, revocation, UserInfo and JWKS endpoints from it. Start sign-in
-with `signIn()`, which reads the document before it builds the URL.
+Redirect-based sign-in also works with any standards-compliant OpenID Connect provider. Set
+`endpoints.wellKnown` to the provider's discovery URL and leave `baseUrl` out. The SDK reads that document
+and takes the authorization, token, revocation, UserInfo and JWKS endpoints from it. Start sign-in with
+`signIn()`, which reads the document before it builds the URL.
 
 ```kotlin
 ThunderIDConfig(
-    baseUrl = "https://idp.example.com/t/acme", // the provider's tenant root
     clientId = "<client-id>",
     afterSignInUrl = "com.example.app://callback",
     endpoints =
@@ -58,16 +57,24 @@ ThunderIDConfig(
 )
 ```
 
+`baseUrl` is required unless `endpoints.wellKnown` is set: with neither, `initialize` fails before any
+network call. Both must use HTTPS. `wellKnown` names the document itself, so it does not have to share an
+origin with `baseUrl`.
+
 The ID token's `iss` must be the issuer the discovery URL belongs to: the URL without its
 `/.well-known/openid-configuration` suffix, or the document's `issuer` when that is the same URL with a
 trailing slash. When `wellKnown` has no such suffix, `iss` must be the document's `issuer`.
 
-Leave `wellKnown` out when the provider's issuer is its root: the SDK then reads
-`{baseUrl}/.well-known/openid-configuration`. Setting `baseUrl` to the provider's issuer URL also works.
+With no `baseUrl`, every endpoint comes from the document. When it cannot be read, or leaves out an
+endpoint the operation needs, the operation fails with an error that names the discovery URL. Everything
+that addresses the ThunderID server by `baseUrl` fails with `INVALID_CONFIGURATION` without sending a
+request: the app native flows, organization unit sign-in, the user profile (`/users/me`), personal agents,
+the device code approval, and the management operations whose collection has no URL of its own under
+`endpoints`. Sign-in on a backend needs `baseUrl` too, since there it is the backend.
 
-When the document cannot be read, or leaves an endpoint out, the SDK uses the ThunderID path under
-`baseUrl`, such as `{baseUrl}/oauth2/token`. Organization unit sign-in and the app native flows are
-ThunderID features.
+Setting `baseUrl` as well keeps the ThunderID paths as a fallback: leave `wellKnown` out and the SDK reads
+`{baseUrl}/.well-known/openid-configuration`, and when the document cannot be read, or leaves an endpoint
+out, the SDK uses the path under `baseUrl`, such as `{baseUrl}/oauth2/token`.
 
 ## Backend mode
 

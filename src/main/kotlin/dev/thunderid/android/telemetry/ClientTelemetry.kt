@@ -224,7 +224,7 @@ internal class ClientTelemetry private constructor(
                     }
 
                     TelemetryToken.App -> {
-                        val base = TelemetryApiRules.parseAbsolute(thunderConfig.baseUrl)
+                        val base = thunderConfig.baseUrl?.let { TelemetryApiRules.parseAbsolute(it) }
                         val sameOrigin = base != null && TelemetryApiRules.origin(base) == TelemetryApiRules.origin(endpointUri)
                         if (!backendMode && sameOrigin) accessToken() else null
                     }

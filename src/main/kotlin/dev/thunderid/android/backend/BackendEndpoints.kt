@@ -34,13 +34,18 @@ internal data class ResolvedBackendEndpoints(
  * against it, and an absolute one is used as is. The API base is `endpoints.backend.apiBaseUrl`, or
  * `baseUrl` when it is not set.
  *
- * Fails with [ThunderIDErrorCode.INVALID_CONFIGURATION], before any network call, when `baseUrl`, the API
- * base, an absolute endpoint or a bypass URL does not use HTTPS, or when an endpoint is neither a path nor
+ * Fails with [ThunderIDErrorCode.INVALID_CONFIGURATION], before any network call, when `baseUrl` is missing,
+ * when it, the API base, an absolute endpoint or a bypass URL does not use HTTPS, or when an endpoint is neither a path nor
  * an absolute URL.
  */
 internal fun resolveBackendEndpoints(config: ThunderIDConfig): ResolvedBackendEndpoints? {
     val endpoints = config.endpoints.backend ?: return null
-    val baseUrl = config.baseUrl.trimEnd('/')
+    val baseUrl =
+        config.baseUrl?.trimEnd('/')?.takeIf { it.isNotBlank() }
+            ?: throw IAMException(
+                ThunderIDErrorCode.INVALID_CONFIGURATION,
+                "baseUrl is required in backend mode: it is the backend, and endpoints.wellKnown does not replace it",
+            )
     if (!isHttpsUrl(baseUrl)) {
         throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl must be an HTTPS URL in backend mode")
     }

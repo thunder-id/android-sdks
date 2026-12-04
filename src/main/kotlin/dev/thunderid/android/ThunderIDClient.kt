@@ -57,6 +57,7 @@ import dev.thunderid.android.backend.BackendClient
 import dev.thunderid.android.backend.BackendSessionStore
 import dev.thunderid.android.backend.resolveBackendEndpoints
 import dev.thunderid.android.http.HttpClient
+import dev.thunderid.android.http.requireBaseUrl
 import dev.thunderid.android.telemetry.ClientTelemetry
 import dev.thunderid.android.token.JWKSCache
 import dev.thunderid.android.token.TokenRefresher
@@ -110,7 +111,10 @@ class ThunderIDClient internal constructor(
     /** Usage telemetry, when `telemetry.endpoint` is set. */
     @Volatile private var telemetry: ClientTelemetry? = null
 
-    /** Where the SDK's own API calls go: `baseUrl`, or the API base in backend mode. */
+    /**
+     * Where the SDK's own API calls go: `baseUrl`, or the API base in backend mode. `null` when the app
+     * configured only `endpoints.wellKnown`, so there is no ThunderID server to address.
+     */
     private var apiBaseUrl: String? = null
     private val sessionEndedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -139,13 +143,16 @@ class ThunderIDClient internal constructor(
                 )
         // In backend mode `baseUrl` is the backend, so the SDK's own API calls (the profile, management)
         // go to the API base instead, which the backend proxies.
-        val apiBase = backendEndpoints?.apiBaseUrl ?: config.baseUrl
+        // With only `endpoints.wellKnown` there is no API base: a call that needs one fails without being sent.
+        val baseUrl = config.baseUrl?.takeIf { it.isNotBlank() }
+        val apiBase = backendEndpoints?.apiBaseUrl ?: baseUrl
         apiBaseUrl = apiBase
         val http = HttpClient(apiBase, config.allowInsecureConnections, defaultTransport = transport)
         val store = TokenStore(adapter)
-        val oauth = OAuthClient(http, config.baseUrl, config.endpoints.wellKnown)
+        val oauth = OAuthClient(http, baseUrl, config.endpoints.wellKnown)
         // The JWKS, the issuer and the OAuth endpoints come from the provider's discovery document, so `baseUrl`
-        // can be any OpenID provider's issuer. Without one they fall back to ThunderID's paths under `baseUrl`.
+        // can be any OpenID provider's issuer. Without one they fall back to ThunderID's paths under `baseUrl`,
+        // and with no `baseUrl` either they fail with an error naming the discovery URL.
         val jwks = JWKSCache(http) { oauth.jwksUrl() }
         tokenStore = store
         tokenValidator = TokenValidator(jwks, config) { oauth.expectedIssuer() }
@@ -311,7 +318,8 @@ class ThunderIDClient internal constructor(
 
     /**
      * The administration flows the server configures for operations that change state. They always run
-     * against `baseUrl`, or the API base in backend mode. Throws until [initialize] has run.
+     * against `baseUrl`, or the API base in backend mode, and fail with
+     * [ThunderIDErrorCode.INVALID_CONFIGURATION] when there is none. Throws until [initialize] has run.
      */
     val administration: AdministrationClient
         get() = AdministrationClient(managementTransport("flows") { null })
@@ -340,12 +348,14 @@ class ThunderIDClient internal constructor(
     ): ManagementTransport {
         val cfg = config ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
         val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
-        val apiBase = apiBaseUrl ?: cfg.baseUrl
+        val apiBase = apiBaseUrl
         return ManagementTransport(
             http,
-            override(cfg.endpoints) ?: "$apiBase/$collection",
+            // Neither a collection URL nor a base URL: the transport refuses every request, naming the collection.
+            override(cfg.endpoints) ?: apiBase?.let { "$it/$collection" },
             cfg.http.fetcher,
             apiBase,
+            collection,
         )
     }
 
@@ -413,7 +423,8 @@ class ThunderIDClient internal constructor(
      *
      * The URL goes to the provider's discovered `authorization_endpoint` once the SDK has read the discovery
      * document, which [signIn] does first, and to `{baseUrl}/oauth2/authorize` before then. With an OpenID
-     * provider other than ThunderID, start sign-in with [signIn].
+     * provider other than ThunderID, start sign-in with [signIn]: with no `baseUrl` there is no URL to build
+     * until the document has been read, and this throws.
      */
     fun buildSignInUrl(options: SignInOptions? = null): String {
         val cfg = requireConfig()
@@ -897,7 +908,9 @@ class ThunderIDClient internal constructor(
                 val start = flow.initiateBody(appId, FlowType.DEVICE_GRANT, inputs = payload.inputs)
                 start to (attestationToken()?.let { mapOf("Attestation-Token" to it) } ?: emptyMap())
             }
-        return DeviceGrantRelay(httpClient!!, apiBaseUrl ?: cfg.baseUrl).execute(body, headers).withErrorAsFailureReason()
+        return DeviceGrantRelay(httpClient!!, requireApiBase("verify a device code"))
+            .execute(body, headers)
+            .withErrorAsFailureReason()
     }
 
     /** Starts the server's `DEVICE_GRANT` flow with [userCode], the code the device shows. See [verifyDeviceCode]. */
@@ -1081,7 +1094,7 @@ class ThunderIDClient internal constructor(
     /** Starts telemetry for [config], replacing any earlier one, and watches the SDK's HTTP client for it. */
     private fun startTelemetry(
         config: ThunderIDConfig,
-        apiBase: String,
+        apiBase: String?,
         storage: StorageAdapter,
         store: TokenStore,
         http: HttpClient,
@@ -1095,7 +1108,7 @@ class ThunderIDClient internal constructor(
         val started =
             ClientTelemetry.create(
                 thunderConfig = config,
-                apiBases = listOf(apiBase) + managementBases(config.endpoints),
+                apiBases = listOfNotNull(apiBase) + managementBases(config.endpoints),
                 backendMode = backend != null,
                 storage = storage,
                 claims = { telemetryClaims(store) },
@@ -1310,9 +1323,9 @@ class ThunderIDClient internal constructor(
 
     /** `/users/me/agents` on the API base, through the SDK's own transport: no `http.fetcher`. */
     private fun meAgents(): ManagementTransport {
-        val cfg = requireConfig()
+        requireInitialized()
         val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
-        return ManagementTransport(http, "${apiBaseUrl ?: cfg.baseUrl}/users/me/agents", fetcher = null)
+        return ManagementTransport(http, "${requireApiBase("call /users/me/agents")}/users/me/agents", fetcher = null)
     }
 
     // MARK: - Self user attribute verification
@@ -1337,11 +1350,11 @@ class ThunderIDClient internal constructor(
         attribute: String,
         handle: String = AttributeVerification.DEFAULT_FLOW_HANDLE,
     ): EmbeddedFlowResponse {
-        val cfg = requireConfig()
+        requireInitialized()
         if (handle.isBlank()) throw IAMException(ThunderIDErrorCode.INVALID_INPUT, "A new SELF flow needs a handle")
         if (attribute.isBlank()) throw IAMException(ThunderIDErrorCode.INVALID_INPUT, "The attribute to verify is required")
         return flowClient!!.startSelfFlow(
-            selfFlowUrl(cfg),
+            selfFlowUrl(),
             handle,
             mapOf(AttributeVerification.ATTRIBUTE_INPUT to attribute),
         )
@@ -1356,7 +1369,7 @@ class ThunderIDClient internal constructor(
      * no execution ID; [ThunderIDErrorCode.VERIFICATION_FAILED] when the server refuses it, as for the start.
      */
     suspend fun verifyAttribute(payload: EmbeddedSignInPayload): EmbeddedFlowResponse {
-        val cfg = requireConfig()
+        requireInitialized()
         val flowId =
             payload.flowId?.takeIf { it.isNotBlank() }
                 ?: throw IAMException(
@@ -1364,7 +1377,7 @@ class ThunderIDClient internal constructor(
                     "A continuation needs the step's execution ID; start with verifyAttribute(attribute)",
                 )
         return flowClient!!.continueSelfFlow(
-            selfFlowUrl(cfg),
+            selfFlowUrl(),
             flowId,
             payload.actionId,
             payload.inputs,
@@ -1373,7 +1386,10 @@ class ThunderIDClient internal constructor(
     }
 
     // On the API base, like the profile, so backend mode sends it through the proxy.
-    private fun selfFlowUrl(cfg: ThunderIDConfig) = "${apiBaseUrl ?: cfg.baseUrl}/flow/execute"
+    private fun selfFlowUrl() = "${requireApiBase("call /flow/execute")}/flow/execute"
+
+    /** The API base, or [ThunderIDErrorCode.INVALID_CONFIGURATION] when the app configured no `baseUrl`. */
+    private fun requireApiBase(purpose: String): String = requireBaseUrl(apiBaseUrl, purpose)
 
     // MARK: - Authorization Details
 
@@ -1394,7 +1410,8 @@ class ThunderIDClient internal constructor(
     private fun authorizationDetailsTypesClient(): AuthorizationDetailsTypesClient {
         val cfg = requireConfig()
         val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
-        return AuthorizationDetailsTypesClient(http, apiBaseUrl ?: cfg.baseUrl, cfg.http.fetcher)
+        val apiBase = requireApiBase("read the authorization details types")
+        return AuthorizationDetailsTypesClient(http, apiBase, cfg.http.fetcher)
     }
 
     // MARK: - Flow Meta
@@ -1537,8 +1554,16 @@ class ThunderIDClient internal constructor(
         config ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
 
     private fun validateConfig(config: ThunderIDConfig) {
-        if (config.baseUrl.isEmpty()) throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl is required")
-        if (!config.baseUrl.startsWith("https://")) throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl must use HTTPS")
+        val baseUrl = config.baseUrl?.takeIf { it.isNotBlank() }
+        if (baseUrl == null && config.endpoints.wellKnown.isNullOrBlank()) {
+            throw IAMException(
+                ThunderIDErrorCode.INVALID_CONFIGURATION,
+                "Set baseUrl, or endpoints.wellKnown to the discovery document of the OpenID Connect provider",
+            )
+        }
+        if (baseUrl != null && !baseUrl.startsWith("https://")) {
+            throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl must use HTTPS")
+        }
         config.endpoints.wellKnown?.let { wellKnown ->
             val uri = runCatching { java.net.URI(wellKnown) }.getOrNull()
             if (uri?.scheme != "https" || uri.host.isNullOrEmpty()) {

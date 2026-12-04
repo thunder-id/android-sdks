@@ -37,9 +37,12 @@ internal fun interface HttpRequestObserver {
 
 /**
  * Performs HTTP requests against the ThunderID server. Enforces HTTPS (spec §11.5).
+ *
+ * [baseUrl] is `null` when the app configured only `endpoints.wellKnown`: a request for a path on the server
+ * then fails with [ThunderIDErrorCode.INVALID_CONFIGURATION] without being sent, and only absolute URLs work.
  */
 internal class HttpClient(
-    private val baseUrl: String,
+    private val baseUrl: String?,
     private val allowInsecureConnections: Boolean = false,
     private var accessTokenProvider: (suspend () -> String)? = null,
     // Replaces the built-in transport for every request. Tests use it to answer without a network.
@@ -147,7 +150,7 @@ internal class HttpClient(
         headers: Map<String, String> = emptyMap(),
         observe: Boolean = true,
     ): T {
-        val urlString = baseUrl + path
+        val urlString = requireBaseUrl(baseUrl, "call ${path.substringBefore('?')}") + path
         if (!urlString.startsWith("https://")) {
             throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl must use HTTPS")
         }
@@ -367,3 +370,18 @@ internal class HttpClient(
         val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2")
     }
 }
+
+/**
+ * [baseUrl], or [ThunderIDErrorCode.INVALID_CONFIGURATION] when the app configured none. An operation that
+ * addresses the ThunderID server by `baseUrl` calls it before building a URL, so nothing is sent.
+ */
+internal fun requireBaseUrl(
+    baseUrl: String?,
+    purpose: String,
+): String =
+    baseUrl?.takeIf { it.isNotBlank() }
+        ?: throw IAMException(
+            ThunderIDErrorCode.INVALID_CONFIGURATION,
+            "baseUrl is required to $purpose: it addresses the ThunderID server, and endpoints.wellKnown only " +
+                "names an OpenID provider's discovery document",
+        )

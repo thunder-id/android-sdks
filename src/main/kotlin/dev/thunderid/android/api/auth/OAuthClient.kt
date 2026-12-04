@@ -14,6 +14,7 @@ import dev.thunderid.android.ThunderIDHttpRequest
 import dev.thunderid.android.ThunderIDHttpResponse
 import dev.thunderid.android.TokenResponse
 import dev.thunderid.android.http.HttpClient
+import dev.thunderid.android.http.requireBaseUrl
 import kotlinx.coroutines.delay
 import java.net.URLEncoder
 
@@ -36,14 +37,23 @@ internal data class ProviderMetadata(
  * requests, backchannel authentication, device authorization, and the grants polled at the token
  * endpoint. The client identifies itself with `client_id` only (`token_endpoint_auth_method: none`):
  * an app on a device cannot keep a client secret.
+ *
+ * With no `baseUrl` every endpoint comes from the discovery document `endpoints.wellKnown` names. There is no
+ * ThunderID path to fall back to then, so an endpoint the document does not give, or a document that cannot be
+ * read, fails with an error naming the discovery URL instead of a request to a made-up URL.
  */
 internal class OAuthClient(
     private val http: HttpClient,
-    private val baseUrl: String,
+    baseUrl: String?,
     // The discovery document's URL (`endpoints.wellKnown`), when the app names one.
     private val wellKnown: String? = null,
 ) {
+    private val baseUrl: String? = baseUrl?.takeIf { it.isNotBlank() }
     private var metadata: ProviderMetadata? = null
+
+    // Why the last read of the discovery document failed, for the error raised when nothing can stand in for it.
+    private var discoveryAttempted = false
+    private var discoveryFailure: Throwable? = null
 
     /**
      * The server's metadata, read once and kept from `endpoints.wellKnown`, else from
@@ -51,11 +61,13 @@ internal class OAuthClient(
      */
     suspend fun metadata(): ProviderMetadata? {
         metadata?.let { return it }
-        val url = wellKnown ?: "$baseUrl$WELL_KNOWN_SUFFIX"
+        val url = wellKnown ?: baseUrl?.let { "$it$WELL_KNOWN_SUFFIX" } ?: return null
+        discoveryAttempted = true
+        discoveryFailure = null
         val response =
             runCatching {
                 http.exchange(ThunderIDHttpRequest("GET", url, mapOf("Accept" to JSON), null))
-            }.getOrNull() ?: return null
+            }.onFailure { discoveryFailure = it }.getOrNull() ?: return null
         if (response.statusCode !in 200..299) return null
         return runCatching { Gson().fromJson(response.body, ProviderMetadata::class.java) }
             .getOrNull()
@@ -67,7 +79,11 @@ internal class OAuthClient(
      * [ouId] it is always the unit's own, `{baseUrl}/ou/{ouId}/oauth2/token`.
      */
     suspend fun tokenUrl(ouId: String?): String =
-        if (ouId == null) discovered(metadata()?.tokenEndpoint, "token") else "${ouBase(ouId)}/oauth2/token"
+        if (ouId == null) {
+            discovered(metadata()?.tokenEndpoint, "token", "token_endpoint")
+        } else {
+            "${ouBase(ouId)}/oauth2/token"
+        }
 
     /**
      * The authorization endpoint: the discovered `authorization_endpoint`, else `{baseUrl}/oauth2/authorize`. For
@@ -76,16 +92,25 @@ internal class OAuthClient(
      */
     fun authorizeUrl(ouId: String?): String =
         if (ouId == null) {
-            discovered(metadata?.authorizationEndpoint, "authorize")
+            discovered(metadata?.authorizationEndpoint, "authorize", "authorization_endpoint")
         } else {
             "${ouBase(ouId)}/oauth2/authorize"
         }
 
-    /** The JWKS URL the server's metadata names in `jwks_uri`, or `null` when it names none. */
-    suspend fun jwksUrl(): String? = metadata()?.jwksUri?.takeIf { it.isNotBlank() }
+    /**
+     * The JWKS URL the server's metadata names in `jwks_uri`, or `null` when it names none and the caller can
+     * fall back to ThunderID's path under `baseUrl`. With no `baseUrl` it throws instead.
+     */
+    suspend fun jwksUrl(): String? =
+        metadata()?.jwksUri?.takeIf { it.isNotBlank() } ?: if (baseUrl == null) throw undiscovered("jwks_uri") else null
 
-    /** The UserInfo endpoint the server's metadata names in `userinfo_endpoint`, or `null` when it names none. */
-    suspend fun userinfoUrl(): String? = metadata()?.userinfoEndpoint?.takeIf { it.isNotBlank() }
+    /**
+     * The UserInfo endpoint the server's metadata names in `userinfo_endpoint`, or `null` when it names none
+     * and the caller can fall back to ThunderID's path under `baseUrl`. With no `baseUrl` it throws instead.
+     */
+    suspend fun userinfoUrl(): String? =
+        metadata()?.userinfoEndpoint?.takeIf { it.isNotBlank() }
+            ?: if (baseUrl == null) throw undiscovered("userinfo_endpoint") else null
 
     /**
      * The issuer an ID token's `iss` must equal (OpenID Connect Discovery 1.0 §4.3). The discovery base is
@@ -98,17 +123,53 @@ internal class OAuthClient(
         if (wellKnown != null && !wellKnown.endsWith(WELL_KNOWN_SUFFIX)) {
             return metadata()?.issuer?.takeIf { it.isNotBlank() }
         }
-        val base = wellKnown?.removeSuffix(WELL_KNOWN_SUFFIX) ?: baseUrl
+        val base = wellKnown?.removeSuffix(WELL_KNOWN_SUFFIX) ?: baseUrl ?: return null
         val issuer = metadata()?.issuer ?: return base
         return if (issuer.removeSuffix("/") == base.removeSuffix("/")) issuer else base
     }
 
+    /** The discovered [endpoint], else ThunderID's `{baseUrl}/oauth2/{path}`, else an error naming [field]. */
     private fun discovered(
         endpoint: String?,
         path: String,
-    ): String = endpoint?.takeIf { it.isNotBlank() } ?: "$baseUrl/oauth2/$path"
+        field: String,
+    ): String = endpoint?.takeIf { it.isNotBlank() } ?: baseUrl?.let { "$it/oauth2/$path" } ?: throw undiscovered(field)
 
-    private fun ouBase(ouId: String): String = "$baseUrl/ou/${encodePathSegment(ouId)}"
+    /**
+     * The error for an endpoint that has to come from the discovery document, because there is no `baseUrl` to
+     * derive it from, and did not: the document could not be read, has not been read yet, or does not name
+     * [field]. A failed read keeps its own error code, such as a network error.
+     */
+    private fun undiscovered(field: String): IAMException {
+        val document = "The discovery document at $wellKnown"
+        return when {
+            metadata != null -> {
+                IAMException(
+                    ThunderIDErrorCode.UNSUPPORTED_OPERATION,
+                    "$document names no $field, and no baseUrl is configured to derive it from",
+                )
+            }
+
+            discoveryAttempted -> {
+                IAMException(
+                    (discoveryFailure as? IAMException)?.code ?: ThunderIDErrorCode.SERVER_ERROR,
+                    "$document could not be read, and no baseUrl is configured to derive the endpoints from",
+                    discoveryFailure,
+                )
+            }
+
+            else -> {
+                IAMException(
+                    ThunderIDErrorCode.UNSUPPORTED_OPERATION,
+                    "$document has not been read yet, and no baseUrl is configured to derive the endpoints " +
+                        "from: start sign-in with signIn(options), which reads it",
+                )
+            }
+        }
+    }
+
+    // An organization unit's endpoints are ThunderID's own, so they are never in a discovery document.
+    private fun ouBase(ouId: String): String = "${requireBaseUrl(baseUrl, "use an organization unit")}/ou/${encodePathSegment(ouId)}"
 
     /**
      * Redeems an authorization code at the token endpoint, or at organization unit [ouId]'s when the sign-in was
@@ -138,13 +199,14 @@ internal class OAuthClient(
      * form-encoded. The server answers 200 whether or not it knew the token.
      */
     suspend fun revoke(form: Map<String, String>) {
-        val response = postForm(discovered(metadata()?.revocationEndpoint, "revoke"), form)
+        val response = postForm(discovered(metadata()?.revocationEndpoint, "revoke", "revocation_endpoint"), form)
         if (response.statusCode !in 200..299) throw failure(response, "The token revocation was refused")
     }
 
     /** Pushes the authorization request [form] (RFC 9126) and returns its `request_uri`. */
     suspend fun pushAuthorizationRequest(form: Map<String, String>): String {
-        val endpoint = metadata()?.pushedAuthorizationRequestEndpoint ?: "$baseUrl/oauth2/par"
+        val endpoint =
+            discovered(metadata()?.pushedAuthorizationRequestEndpoint, "par", "pushed_authorization_request_endpoint")
         val response = postForm(endpoint, form)
         if (response.statusCode !in 200..299) throw failure(response, "The pushed authorization request was refused")
         return parseObject(response.body)?.string("request_uri")
@@ -198,7 +260,8 @@ internal class OAuthClient(
         clientId: String,
         scopes: List<String>,
     ): DeviceAuthorization {
-        val endpoint = metadata()?.deviceAuthorizationEndpoint ?: "$baseUrl/oauth2/device-authorize"
+        val endpoint =
+            discovered(metadata()?.deviceAuthorizationEndpoint, "device-authorize", "device_authorization_endpoint")
         val form =
             buildMap {
                 put("client_id", clientId)

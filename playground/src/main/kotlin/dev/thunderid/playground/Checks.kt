@@ -21,10 +21,13 @@ import dev.thunderid.android.EmbeddedFlowResponse
 import dev.thunderid.android.EmbeddedSignInPayload
 import dev.thunderid.android.FlowComponent
 import dev.thunderid.android.FlowStatus
+import dev.thunderid.android.IAMException
 import dev.thunderid.android.InMemoryStorageAdapter
 import dev.thunderid.android.TelemetryConfig
 import dev.thunderid.android.ThunderIDClient
 import dev.thunderid.android.ThunderIDConfig
+import dev.thunderid.android.ThunderIDEndpoints
+import dev.thunderid.android.ThunderIDErrorCode
 import dev.thunderid.android.ThunderIDHttpRequest
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsOptions
 import dev.thunderid.android.api.account.MeAgentSuspensionAction
@@ -161,6 +164,12 @@ val CheckDefs =
             "Session",
             "Usage telemetry",
             "telemetry · track() · trackPageView() · trackLink() · flushTelemetry()",
+        ),
+        CheckDef(
+            "discoveryOnly",
+            "Session",
+            "Discovery URL without a base URL",
+            "ThunderIDConfig(endpoints.wellKnown) · initialize() · getUserProfile()",
         ),
         CheckDef("theme", "UI", "Theming and dark mode", "MaterialTheme · Material 3"),
         CheckDef("i18n", "UI", "Translations", "ThunderIDI18n"),
@@ -320,6 +329,7 @@ class ChecksController(
             "sharing" -> management(state) { sharing(state) }
             "projects" -> management(state) { projects(state) }
             "telemetry" -> telemetry(state)
+            "discoveryOnly" -> discoveryOnly()
             "theme" -> theme(scheme)
             "i18n" -> translations()
             else -> fail("Unknown check")
@@ -654,6 +664,30 @@ class ChecksController(
         }
     }
 
+    /**
+     * `baseUrl` is optional when `endpoints.wellKnown` names the discovery document: initialization succeeds
+     * with only the discovery URL, fails with neither, and an operation that addresses the ThunderID server
+     * is refused before anything is sent. Nothing here touches the network.
+     */
+    private suspend fun discoveryOnly(): CheckResult {
+        suspend fun refused(run: suspend () -> Unit): Boolean =
+            try {
+                run()
+                false
+            } catch (e: IAMException) {
+                e.code == ThunderIDErrorCode.INVALID_CONFIGURATION
+            }
+        if (!refused { ThunderIDClient().initialize(ThunderIDConfig(clientId = "playground"), InMemoryStorageAdapter()) }) {
+            return fail("initialize() accepted a config with neither baseUrl nor endpoints.wellKnown")
+        }
+        val wellKnown = "https://idp.example.com/.well-known/openid-configuration"
+        val client = ThunderIDClient()
+        val config = ThunderIDConfig(clientId = "playground", endpoints = ThunderIDEndpoints(wellKnown = wellKnown))
+        client.initialize(config, InMemoryStorageAdapter())
+        if (!refused { client.getUserProfile() }) return fail("getUserProfile() was not refused without a baseUrl")
+        return pass("Initialized with only endpoints.wellKnown; neither setting and /users/me are refused offline")
+    }
+
     private fun theme(scheme: ColorScheme): CheckResult {
         val dark = scheme.background.luminance() < 0.5f
         val primary = String.format("#%06X", scheme.primary.toArgb() and 0xFFFFFF)
@@ -713,8 +747,10 @@ class ChecksController(
 
     private suspend fun endpoints(state: ThunderIDState): CheckResult {
         val config = state.client.getConfiguration()
-        val expected = ManagementCollections.associate { it.name to it.resolve(config.baseUrl, config.endpoints) }
-        val baseHost = Uri.parse(config.baseUrl).authority
+        // The playground always configures a base URL; the SDK allows none when endpoints.wellKnown is set.
+        val baseUrl = config.baseUrl ?: PlaygroundSettings.baseUrl
+        val expected = ManagementCollections.associate { it.name to it.resolve(baseUrl, config.endpoints) }
+        val baseHost = Uri.parse(baseUrl).authority
         val elsewhere = expected.values.count { Uri.parse(it).authority != baseHost }
         val split = if (elsewhere == 0) "all on the baseUrl host" else "$elsewhere on another host"
         // The SDK resolves URLs inside its transport, and every management call asks for an access token
@@ -1064,7 +1100,17 @@ class ChecksController(
 
     private companion object {
         // Checks that do not need an initialized SDK.
-        val OFFLINE_CHECKS = setOf("biometric", "deeplink", "storage", "permissions", "telemetry", "theme", "i18n")
+        val OFFLINE_CHECKS =
+            setOf(
+                "biometric",
+                "deeplink",
+                "storage",
+                "permissions",
+                "telemetry",
+                "discoveryOnly",
+                "theme",
+                "i18n",
+            )
 
         const val TELEMETRY_EVENTS = 25
         const val TELEMETRY_BUDGET_MS = 200L

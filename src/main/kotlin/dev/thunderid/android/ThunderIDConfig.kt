@@ -7,11 +7,13 @@ package dev.thunderid.android
  * Configuration for the ThunderID Android SDK (spec §5.2).
  */
 data class ThunderIDConfig(
-    // Core - the ThunderID server's URL. With another OpenID Connect provider it is the provider's tenant root,
-    // with `endpoints.wellKnown` set to the provider's discovery URL; leave `wellKnown` out when the issuer is the
-    // root. Setting `baseUrl` to the issuer also works. The SDK reads the discovery document for the endpoints,
-    // the JWKS and the issuer.
-    val baseUrl: String,
+    // Core - the ThunderID server's URL. Required unless `endpoints.wellKnown` is set, and must use HTTPS when
+    // set. With a standard OpenID Connect provider, set `endpoints.wellKnown` to the provider's discovery URL and
+    // leave `baseUrl` out: redirect sign-in then takes every endpoint, the JWKS and the issuer from that
+    // document, and an operation that addresses the ThunderID server (the app native flows, the profile,
+    // management, organization unit sign-in) fails with `INVALID_CONFIGURATION` without sending a request.
+    // Sign-in on a backend (`endpoints.backend`) always needs it: there it is the backend.
+    val baseUrl: String? = null,
     val clientId: String? = null,
     // Redirect URIs
     val afterSignInUrl: String? = null,

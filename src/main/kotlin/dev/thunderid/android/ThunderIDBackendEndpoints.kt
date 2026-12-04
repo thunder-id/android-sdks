@@ -12,7 +12,7 @@ package dev.thunderid.android
  * the SDK's own calls under [apiBaseUrl], go through the backend's [proxy], which attaches the access
  * token.
  *
- * In backend mode the config's `baseUrl` is the backend. Each endpoint is a path resolved against it, or
+ * In backend mode the config's `baseUrl` is the backend, and is required. Each endpoint is a path resolved against it, or
  * an absolute HTTPS URL used as is. Any endpoint left unset defaults to a fixed path under `/api/auth`.
  *
  * ```kotlin

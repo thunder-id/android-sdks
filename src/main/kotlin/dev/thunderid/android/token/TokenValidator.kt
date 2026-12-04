@@ -15,7 +15,7 @@ import java.security.spec.RSAPublicKeySpec
 
 /**
  * Validates ID tokens per spec §11.4: signature (JWKS), iss, aud, exp, nonce. `iss` must equal the issuer
- * [expectedIssuer] gives, which defaults to `baseUrl`; when it gives none the token is refused.
+ * [expectedIssuer] gives, which defaults to `baseUrl`; when it gives none, or there is no `baseUrl`, the token is refused.
  */
 internal class TokenValidator(
     private val jwksCache: JWKSCache,

@@ -104,7 +104,7 @@ data class TelemetryIdentityConfig(
 sealed class TelemetryToken {
     /**
      * The app's access token, only for an endpoint on the origin of `baseUrl`, and never when sign-in
-     * runs on a backend. Every other endpoint gets no token.
+     * runs on a backend. Every other endpoint gets no token, and so does every endpoint when no `baseUrl` is set.
      */
     object App : TelemetryToken() {
         override fun toString(): String = "App"

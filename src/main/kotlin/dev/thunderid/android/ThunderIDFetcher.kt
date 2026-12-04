@@ -48,7 +48,9 @@ data class ThunderIDHttpConfig(
 /**
  * Collection URL overrides for the management operations, for a management API that runs on a different
  * host from `baseUrl`. A `null` entry falls back to `{baseUrl}/{collection}`; in backend mode `{baseUrl}` here
- * is the API base, `endpoints.backend.apiBaseUrl` when set. A single resource is addressed
+ * is the API base, `endpoints.backend.apiBaseUrl` when set. With no `baseUrl` (only [wellKnown] is set) a `null`
+ * entry has nowhere to go: its operations fail with `INVALID_CONFIGURATION` without sending a request, and so
+ * do the server-level calls, such as the administration flows. A single resource is addressed
  * as `{collection}/{id}`, and its sub-resources as `{collection}/{id}/{sub-resource}`, for example
  * `{groups}/{id}/members` or `{roles}/{id}/assignments`. [wellKnown] is not a collection: it names the OpenID
  * provider's discovery document.
@@ -78,11 +80,13 @@ data class ThunderIDHttpConfig(
  * @property projects Defaults to `{baseUrl}/projects`.
  * @property authorizationDetailTypes Defaults to `{baseUrl}/authorization-detail-types`.
  * @property wellKnown The OpenID provider's discovery document URL. Defaults to
- * `{baseUrl}/.well-known/openid-configuration`. Set it when `baseUrl` is a provider's tenant root and its issuer
- * lives below it, for example `https://idp.example.com/t/acme/oauth2/token/.well-known/openid-configuration`
- * with `baseUrl` `https://idp.example.com/t/acme`. Redirect sign-in takes its endpoints, JWKS and issuer from
- * the document; ID tokens must carry the URL without its `/.well-known/openid-configuration` suffix as `iss`,
- * or the document's `issuer` when the URL has no such suffix. Must use HTTPS.
+ * `{baseUrl}/.well-known/openid-configuration`. It names the document itself, for a standard OpenID Connect
+ * provider, and is not bound to the origin of `baseUrl`. Set it and leave `baseUrl` out to sign in with such a
+ * provider: redirect sign-in then takes every endpoint, the JWKS and the issuer from the document, and fails
+ * with an error naming this URL when the document cannot be read. It can also be set next to `baseUrl`, for
+ * example when the issuer lives below a tenant root. ID tokens must carry the URL without its
+ * `/.well-known/openid-configuration` suffix as `iss`, or the document's `issuer` when the URL has no such
+ * suffix. Must use HTTPS.
  * @property backend The app backend's auth endpoints. Setting them hands sign-in to a backend the
  * application owns, which keeps the tokens. It names the application's own backend, not a ThunderID
  * endpoint. See [ThunderIDBackendEndpoints].

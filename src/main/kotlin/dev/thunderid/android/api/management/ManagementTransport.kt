@@ -10,22 +10,28 @@ import dev.thunderid.android.IAMException
 import dev.thunderid.android.ThunderIDErrorCode
 import dev.thunderid.android.ThunderIDFetcher
 import dev.thunderid.android.http.HttpClient
+import dev.thunderid.android.http.requireBaseUrl
 import java.net.URLEncoder
 
 /**
  * Sends management API requests for one resource collection. The collection URL comes from the
- * `endpoints` override when set, otherwise `{baseUrl}/{collection}`.
+ * `endpoints` override when set, otherwise `{baseUrl}/{collection}`. It is `null` when there is neither: the
+ * app configured no `baseUrl` and no URL for this collection. Every request then fails with
+ * [ThunderIDErrorCode.INVALID_CONFIGURATION] before anything is sent, naming [collection].
  *
  * [serverUrl] is the server's `baseUrl`. Server-level calls, such as the administration flows, go there
  * whatever collection URL the resource was given.
  */
 internal class ManagementTransport(
     @PublishedApi internal val httpClient: HttpClient,
-    collectionUrl: String,
+    collectionUrl: String?,
     @PublishedApi internal val fetcher: ThunderIDFetcher?,
     private val serverUrl: String? = null,
+    private val collection: String = "this collection",
 ) {
-    private val collectionUrl = collectionUrl.trimEnd('/')
+    private val configuredUrl = collectionUrl?.trimEnd('/')
+    private val collectionUrl: String
+        get() = configuredUrl ?: requireBaseUrl(null, "call $collection")
 
     /**
      * A transport for the server-level collection at `{serverUrl}/{path}`, sharing this transport's
@@ -42,7 +48,7 @@ internal class ManagementTransport(
                     ThunderIDErrorCode.INVALID_CONFIGURATION,
                     "A baseUrl is required to $purpose: it needs the server URL, not only a collection URL",
                 )
-        return ManagementTransport(httpClient, "$base/$path", fetcher, serverUrl)
+        return ManagementTransport(httpClient, "$base/$path", fetcher, serverUrl, path)
     }
 
     suspend inline fun <reified T : Any> list(

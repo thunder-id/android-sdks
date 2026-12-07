@@ -463,8 +463,10 @@ val AdminComponentSpecs: List<ComponentSpec> =
                     if (story == "live") {
                         args += "attributeVerification" to "true"
                     } else {
-                        args += "onSendVerification" to "{ attribute -> client.users.sendAttributeVerification(user.id, attribute) }"
-                        if (props.flag("linkSent")) args += "sentVerification" to "sentVerification"
+                        // A mutation from rememberSendUserAttributeVerification() never throws, and tracks its state.
+                        args += "onSendVerification" to "{ attribute -> scope.launch { verification.mutate(user.id to attribute) } }"
+                        args += "isSendingVerification" to "verification.isLoading"
+                        args += "sentVerification" to "verification.data"
                     }
                 }
                 if (props.flag("credentialReset")) {
@@ -472,8 +474,10 @@ val AdminComponentSpecs: List<ComponentSpec> =
                         args += "credentialReset" to "true"
                     } else {
                         args += "resettableCredentials" to "AdminCredentialReset.resettableCredentials(userSchema)"
-                        args += "onSendCredentialReset" to "{ credential -> client.users.sendCredentialReset(user.id, credential) }"
-                        if (props.flag("resetLinkSent")) args += "sentCredentialReset" to quote("password")
+                        // A mutation from rememberSendUserCredentialReset() never throws, and tracks its state.
+                        args += "onSendCredentialReset" to "{ credential -> scope.launch { reset.mutate(user.id to credential) } }"
+                        args += "isSendingCredentialReset" to "reset.isLoading"
+                        args += "sentCredentialReset" to "reset.data"
                     }
                 }
                 call(if (story == "live") "UserDetails" else "BaseUserDetails", args)

@@ -157,7 +157,7 @@ val CustomRenderSpecs: List<ComponentSpec> =
                 |            }
                 |        }
                 |        // The current value stops working once a link is sent: confirm, then call send(name).
-                |        var confirming by remember { mutableStateOf<String?>(null) }
+                |        var confirming by remember(details.user?.id) { mutableStateOf<String?>(null) }
                 |        if (details.credentialResetHeld) Text("Reset unavailable while suspended or expired")
                 |        details.resettableCredentials.forEach { name ->
                 |            OutlinedButton(onClick = { confirming = name }, enabled = details.onSendCredentialReset != null) { Text("Reset ${'$'}name") }

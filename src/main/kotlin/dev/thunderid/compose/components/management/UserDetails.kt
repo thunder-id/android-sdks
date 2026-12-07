@@ -49,6 +49,7 @@ import dev.thunderid.compose.management.rememberSendUserAttributeVerification
 import dev.thunderid.compose.management.rememberSendUserCredentialReset
 import dev.thunderid.compose.management.rememberUpdateUser
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Presents one user: its attributes and the groups it belongs to. Holds no data of its own.
@@ -98,12 +99,12 @@ fun BaseUserDetails(
     isSendingVerification: Boolean = false,
     sentVerification: UserAttributeVerificationResult? = null,
     onSendVerification: ((String) -> Unit)? = null,
+    userSchema: Map<String, PropertyDefinition>? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
     resettableCredentials: List<String> = emptyList(),
     isSendingCredentialReset: Boolean = false,
     sentCredentialReset: String? = null,
     onSendCredentialReset: ((String) -> Unit)? = null,
-    userSchema: Map<String, PropertyDefinition>? = null,
-    actions: (@Composable RowScope.() -> Unit)? = null,
     content: (@Composable (UserDetailsState) -> Unit)? = null,
 ) {
     val i18n = LocalThunderID.current.i18n
@@ -352,11 +353,11 @@ fun UserDetails(
     editable: Boolean = false,
     lifecycleActions: Boolean = false,
     attributeVerification: Boolean = false,
-    credentialReset: Boolean = false,
     administrationMode: AdministrationMode = AdministrationMode.NATIVE,
     onDeleted: (() -> Unit)? = null,
     hiddenAttributes: List<String> = listOf("password"),
     actions: (@Composable RowScope.() -> Unit)? = null,
+    credentialReset: Boolean = false,
     content: (@Composable (UserDetailsState) -> Unit)? = null,
 ) {
     val i18n = LocalThunderID.current.i18n
@@ -399,6 +400,19 @@ fun UserDetails(
     val isBusy =
         update.isLoading || user.isLoading || verification.isLoading || reset.isLoading || lifecycle.isRunning ||
             deletion.isLoading
+    // Claimed before the launch, so a second call before recomposition sends nothing.
+    val sendInFlight = remember(userId) { AtomicBoolean(false) }
+
+    fun launchSend(send: suspend () -> Unit) {
+        if (isBusy || !sendInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                send()
+            } finally {
+                sendInFlight.set(false)
+            }
+        }
+    }
     BaseUserDetails(
         user = loaded,
         userSchema = schema.takeIf { attributeVerification },
@@ -454,13 +468,11 @@ fun UserDetails(
         onSendVerification =
             if (offersVerificationLink(attributeVerification, verificationHandle)) {
                 { attribute ->
-                    scope.launch {
-                        if (!isBusy) {
-                            update.reset()
-                            reset.reset()
-                            verification.reset()
-                            verification.mutate(userId to attribute)
-                        }
+                    launchSend {
+                        update.reset()
+                        reset.reset()
+                        verification.reset()
+                        verification.mutate(userId to attribute)
                     }
                 }
             } else {
@@ -472,13 +484,11 @@ fun UserDetails(
         onSendCredentialReset =
             if (resetHandle != null) {
                 { credential ->
-                    scope.launch {
-                        if (!isBusy) {
-                            update.reset()
-                            verification.reset()
-                            reset.reset()
-                            reset.mutate(userId to credential)
-                        }
+                    launchSend {
+                        update.reset()
+                        verification.reset()
+                        reset.reset()
+                        reset.mutate(userId to credential)
                     }
                 }
             } else {

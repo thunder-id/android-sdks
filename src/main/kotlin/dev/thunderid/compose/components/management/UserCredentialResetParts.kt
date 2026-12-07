@@ -92,6 +92,7 @@ internal fun UserCredentialResetPanel(
     onSend: (String) -> Unit,
 ) {
     val i18n = LocalThunderID.current.i18n
+    var sendingName by remember(userId) { mutableStateOf<String?>(null) }
     AdminPanel(
         title = i18n.resolve("admin.users.details.credentials"),
         modifier = Modifier.testTag(adminTag(block, "credentials")),
@@ -109,10 +110,13 @@ internal fun UserCredentialResetPanel(
                             "name" to userName,
                             "credential" to name,
                         ),
-                    isSending = isSending,
+                    isSending = isSending && sendingName == name,
                     heldReason = if (isHeld) i18n.resolve("admin.users.details.credentials.held") else null,
                     enabled = !isHeld && !isSending && !isBusy,
-                    onConfirm = { onSend(name) },
+                    onConfirm = {
+                        sendingName = name
+                        onSend(name)
+                    },
                 )
             }
             if (isHeld) {

@@ -1,0 +1,13 @@
+{
+  "banners": [
+    {
+      "name": "repo",
+      "file": "repo-banner.png",
+      "alt": "ThunderID Android SDK",
+      "eyebrow": "Official SDK",
+      "title": "Android <accent>SDK</accent>",
+      "desc": "ThunderID for Android developers. Jetpack Compose-ready components and composables.",
+      "logo": "android"
+    }
+  ]
+}

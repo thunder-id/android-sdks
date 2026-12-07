@@ -1,3 +1,11 @@
+## 1.18.0
+
+### ✨ Improvements
+* Make baseUrl optional when the discovery URL is configured by @brionmario in https://github.com/thunder-id/android-sdks/pull/74
+
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.17.0...v1.18.0
+
 ## 1.17.0
 
 ### 🚀 Features

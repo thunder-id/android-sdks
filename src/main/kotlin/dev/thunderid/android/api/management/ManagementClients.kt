@@ -494,6 +494,55 @@ class UsersClient internal constructor(
                 .create<AdministrationFlowExecutionResponse>(request, fetcher)
         return result.toSentVerification()
     }
+
+    /**
+     * Sends the user a link to set a new value for one of their credentials, such as `password`, through the
+     * server's administrator-initiated reset flow. Once the link is sent, the flow removes the current value, so
+     * the credential stops working until the user sets a new one from the link. The flow then pauses; the user
+     * finishes it without the administrator. Sent to `{baseUrl}/flow/execute` with the administrator's token.
+     *
+     * Returns only when the flow reports the email as sent.
+     *
+     * @param credential The credential attribute to reset. Only a text credential can be reset this way.
+     * @param handle The flow to run. When omitted, it is the handle the server configures under
+     *   [AdministrationFlowConfigKey.ADMIN_USER_CREDENTIAL_RESET]. The flow must send the link by email.
+     *
+     * @throws IAMException [ThunderIDErrorCode.INVALID_INPUT] before any request when [id] or [credential] is
+     *   blank; the usual API errors when the server refuses the request.
+     * @throws AdministrationFlowError with `sendUserCredentialReset-NotConfiguredError-001` when [handle] is
+     *   omitted and the server configures no handle, before any flow runs; when a step refuses, with the step's
+     *   code (such as `FET-1114` for a suspended user); or with `sendUserCredentialReset-UnexpectedStateError-001`
+     *   when the flow does not report the email as sent, in which case the credential may already be removed
+     *   and the link should be sent again.
+     */
+    suspend fun sendCredentialReset(
+        id: String,
+        credential: String,
+        handle: String? = null,
+        fetcher: ThunderIDFetcher? = null,
+    ) {
+        if (id.isBlank() || credential.isBlank()) {
+            throw IAMException(ThunderIDErrorCode.INVALID_INPUT, "A user identifier and a credential are required.")
+        }
+        val flowTransport = transport.server("flow/execute", "send a credential reset link")
+        val flowHandle =
+            handle?.takeIf { it.isNotBlank() }
+                ?: administration
+                    .resolveFlowHandles(listOf(AdministrationFlowConfigKey.ADMIN_USER_CREDENTIAL_RESET), fetcher)[
+                    AdministrationFlowConfigKey.ADMIN_USER_CREDENTIAL_RESET,
+                ]
+                ?: throw AdministrationFlowError(
+                    "$SEND_CREDENTIAL_RESET_OPERATION-NotConfiguredError-001",
+                    "No credential reset flow is configured, so no link was sent. Set the " +
+                        "${AdministrationFlowConfigKey.ADMIN_USER_CREDENTIAL_RESET} handle in the server configuration.",
+                )
+        val result: AdministrationFlowExecutionResponse? =
+            flowTransport.create<AdministrationFlowExecutionResponse>(
+                adminInitiatedCredentialResetRequest(flowHandle, id, credential),
+                fetcher,
+            )
+        result.checkSentCredentialReset()
+    }
 }
 
 /**

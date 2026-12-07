@@ -20,6 +20,7 @@ import dev.thunderid.android.api.management.AccessStatus
 import dev.thunderid.android.api.management.AccessStatusValue
 import dev.thunderid.android.api.management.AccountLifecycleAction
 import dev.thunderid.android.api.management.AccountLifecycleSubjectKind
+import dev.thunderid.android.api.management.AdminCredentialReset
 import dev.thunderid.android.api.management.AdministrationMode
 import dev.thunderid.android.api.management.GroupMember
 import dev.thunderid.android.api.management.RoleAssignment
@@ -532,6 +533,7 @@ fun AdminStoryPreview(
                 val deletable = props.flag("deletable")
                 val lifecycleActions = props.flag("lifecycleActions")
                 val attributeVerification = props.flag("attributeVerification")
+                val credentialReset = props.flag("credentialReset")
                 if (live) {
                     IdRequired(props.resourceId("userId", ManagementFixtures.userId), "user") { id ->
                         UserDetails(
@@ -541,6 +543,7 @@ fun AdminStoryPreview(
                             editable = editable,
                             lifecycleActions = lifecycleActions,
                             attributeVerification = attributeVerification,
+                            credentialReset = credentialReset,
                             administrationMode = props.administrationMode(),
                             onDeleted = {
                                 EventLog.ok("admin:user:deleted", id, source = "explorer")
@@ -565,6 +568,17 @@ fun AdminStoryPreview(
                             if (attributeVerification) {
                                 { attribute ->
                                     EventLog.info("admin:userDetails:sendVerification", "${user.id} $attribute", source = "explorer")
+                                    onTap()
+                                }
+                            } else {
+                                null
+                            },
+                        resettableCredentials = AdminCredentialReset.resettableCredentials(AdminSamples.userVerificationSchema),
+                        sentCredentialReset = if (props.flag("resetLinkSent")) "password" else null,
+                        onSendCredentialReset =
+                            if (credentialReset) {
+                                { credential ->
+                                    EventLog.info("admin:userDetails:sendCredentialReset", "${user.id} $credential", source = "explorer")
                                     onTap()
                                 }
                             } else {

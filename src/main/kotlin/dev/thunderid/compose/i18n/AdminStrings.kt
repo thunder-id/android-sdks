@@ -87,6 +87,15 @@ internal object AdminStrings {
             "admin.users.details.verification.sent" to "Verification link sent to {destination}.",
             "admin.users.details.verification.sent_generic" to "Verification link sent.",
             "admin.users.details.verification.error" to "Could not send the verification link. Please try again.",
+            "admin.users.details.credentials" to "Credentials",
+            "admin.users.details.credentials.reset" to "Send reset link",
+            "admin.users.details.credentials.reset_confirm" to
+                "Send {name} a reset link for {credential}? The current value stops working as soon as the link is sent.",
+            "admin.users.details.credentials.sent" to
+                "Reset link sent for {credential}. The current value no longer works until the user sets a new one.",
+            "admin.users.details.credentials.error" to "Could not send the reset link. Please try again.",
+            "admin.users.details.credentials.held" to "A reset link can't be sent while the account is suspended or expired.",
+            "admin.users.details.credentials.load_error" to "The credential reset settings could not be loaded.",
             "admin.groups.list.title" to "Groups",
             "admin.groups.list.columns.name" to "Name",
             "admin.groups.list.columns.description" to "Description",

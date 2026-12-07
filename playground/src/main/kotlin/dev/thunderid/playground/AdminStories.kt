@@ -44,7 +44,7 @@ private fun MutableList<Pair<String, String>>.state(props: Map<String, Any>) {
 private val ADMINISTRATION_MODE = Control.Choice("administrationMode", listOf("native", "flow"))
 
 /** The access status a Base details story shows, which decides the lifecycle actions it offers. */
-private val ACCESS_STATUS = Control.Choice("status", listOf("ACTIVE", "LOCKED", "SUSPENDED"))
+private val ACCESS_STATUS = Control.Choice("status", listOf("ACTIVE", "LOCKED", "SUSPENDED", "EXPIRED"))
 
 private fun MutableList<Pair<String, String>>.administrationMode(props: Map<String, Any>) {
     if (props.text("administrationMode") == "flow") add("administrationMode" to "AdministrationMode.FLOW")
@@ -84,7 +84,13 @@ private val USER_VERIFICATION_PRESET =
         "attributeVerification" to true,
         "emailVerified" to false,
         "linkSent" to false,
+        "credentialReset" to false,
+        "resetLinkSent" to false,
     )
+
+private val USER_RESET_PRESET =
+    USER_VERIFICATION_PRESET +
+        mapOf("attributeVerification" to false, "credentialReset" to true, "status" to "LOCKED")
 
 /** The sample user's email verification states, drawn by the Base variant. */
 private val USER_VERIFICATION_STORIES =
@@ -92,6 +98,9 @@ private val USER_VERIFICATION_STORIES =
         Story("emailUnverified", "Email unverified", USER_VERIFICATION_PRESET),
         Story("verificationSent", "Verification link sent", USER_VERIFICATION_PRESET + ("linkSent" to true)),
         Story("emailVerified", "Email verified", USER_VERIFICATION_PRESET + ("emailVerified" to true)),
+        Story("credentialReset", "Credential reset", USER_RESET_PRESET),
+        Story("resetSent", "Reset link sent", USER_RESET_PRESET + ("resetLinkSent" to true)),
+        Story("resetHeld", "Reset held (suspended)", USER_RESET_PRESET + ("status" to "SUSPENDED")),
     )
 
 private fun createStories(): List<Story> =
@@ -409,6 +418,8 @@ val AdminComponentSpecs: List<ComponentSpec> =
                     Control.Bool("attributeVerification"),
                     Control.Bool("emailVerified"),
                     Control.Bool("linkSent"),
+                    Control.Bool("credentialReset"),
+                    Control.Bool("resetLinkSent"),
                     Control.Bool("isLoading"),
                     Control.Text("error"),
                 ),
@@ -423,6 +434,8 @@ val AdminComponentSpecs: List<ComponentSpec> =
                     "attributeVerification" to true,
                     "emailVerified" to false,
                     "linkSent" to false,
+                    "credentialReset" to true,
+                    "resetLinkSent" to false,
                     "isLoading" to false,
                     "error" to "",
                 ),
@@ -452,6 +465,15 @@ val AdminComponentSpecs: List<ComponentSpec> =
                     } else {
                         args += "onSendVerification" to "{ attribute -> client.users.sendAttributeVerification(user.id, attribute) }"
                         if (props.flag("linkSent")) args += "sentVerification" to "sentVerification"
+                    }
+                }
+                if (props.flag("credentialReset")) {
+                    if (story == "live") {
+                        args += "credentialReset" to "true"
+                    } else {
+                        args += "resettableCredentials" to "AdminCredentialReset.resettableCredentials(userSchema)"
+                        args += "onSendCredentialReset" to "{ credential -> client.users.sendCredentialReset(user.id, credential) }"
+                        if (props.flag("resetLinkSent")) args += "sentCredentialReset" to quote("password")
                     }
                 }
                 call(if (story == "live") "UserDetails" else "BaseUserDetails", args)

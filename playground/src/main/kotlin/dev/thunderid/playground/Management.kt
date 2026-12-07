@@ -222,6 +222,7 @@ object AdminSamples {
             "email" to PropertyDefinition(type = "email"),
             "mobile_number" to PropertyDefinition(type = "mobile"),
             "workEmail" to PropertyDefinition(type = "email"),
+            "password" to PropertyDefinition(type = "string", credential = true),
         )
 
     /** The sample user has a verified mobile and a work email ready for verification. */

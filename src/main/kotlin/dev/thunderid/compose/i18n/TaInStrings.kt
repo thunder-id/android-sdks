@@ -181,6 +181,16 @@ internal object TaInStrings {
             "admin.users.details.verification.sent" to "சரிபார்ப்பு இணைப்பு {destination} க்கு அனுப்பப்பட்டது.",
             "admin.users.details.verification.sent_generic" to "சரிபார்ப்பு இணைப்பு அனுப்பப்பட்டது.",
             "admin.users.details.verification.error" to "சரிபார்ப்பு இணைப்பை அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+            "admin.users.details.credentials" to "நற்சான்றுகள்",
+            "admin.users.details.credentials.reset" to "மீட்டமைப்பு இணைப்பை அனுப்பு",
+            "admin.users.details.credentials.reset_confirm" to
+                "புதிய {credential} அமைக்க {name} க்கு இணைப்பை அனுப்பவா? இணைப்பு அனுப்பப்பட்டவுடன் தற்போதைய {credential} வேலை செய்யாது.",
+            "admin.users.details.credentials.sent" to
+                "மீட்டமைப்பு இணைப்பு அனுப்பப்பட்டது. பயனர் புதியதை அமைக்கும் வரை {credential} வேலை செய்யாது.",
+            "admin.users.details.credentials.error" to "மீட்டமைப்பு இணைப்பை அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+            "admin.users.details.credentials.held" to
+                "கணக்கு இடைநிறுத்தப்பட்டிருக்கும்போது அல்லது காலாவதியாகியிருக்கும்போது மீட்டமைப்பு இணைப்பை அனுப்ப முடியாது.",
+            "admin.users.details.credentials.load_error" to "நற்சான்று மீட்டமைப்பு அமைப்புகளை ஏற்ற முடியவில்லை.",
             "admin.groups.list.title" to "குழுக்கள்",
             "admin.groups.list.columns.name" to "பெயர்",
             "admin.groups.list.columns.description" to "விளக்கம்",

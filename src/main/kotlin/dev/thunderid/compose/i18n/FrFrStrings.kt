@@ -180,6 +180,19 @@ internal object FrFrStrings {
             "admin.users.details.verification.sent" to "Lien de vérification envoyé à {destination}.",
             "admin.users.details.verification.sent_generic" to "Lien de vérification envoyé.",
             "admin.users.details.verification.error" to "Impossible d'envoyer le lien de vérification. Veuillez réessayer.",
+            "admin.users.details.credentials" to "Identifiants",
+            "admin.users.details.credentials.reset" to "Envoyer un lien de réinitialisation",
+            "admin.users.details.credentials.reset_confirm" to
+                "Envoyer à {name} un lien de réinitialisation pour « {credential} » ? La valeur actuelle " +
+                "cesse de fonctionner dès l'envoi du lien.",
+            "admin.users.details.credentials.sent" to
+                "Lien de réinitialisation envoyé pour « {credential} ». La valeur actuelle ne fonctionne " +
+                "plus tant que l'utilisateur n'en a pas défini une nouvelle.",
+            "admin.users.details.credentials.error" to "Impossible d'envoyer le lien de réinitialisation. Veuillez réessayer.",
+            "admin.users.details.credentials.held" to
+                "Aucun lien de réinitialisation ne peut être envoyé tant que le compte est suspendu ou expiré.",
+            "admin.users.details.credentials.load_error" to "Les paramètres de réinitialisation des " +
+                "identifiants n'ont pas pu être chargés.",
             "admin.groups.list.title" to "Groupes",
             "admin.groups.list.columns.name" to "Nom",
             "admin.groups.list.columns.description" to "Description",

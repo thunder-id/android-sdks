@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.thunderid.android.api.management.AccountLifecycleAction
 import dev.thunderid.android.api.management.AccountLifecycleSubjectKind
+import dev.thunderid.android.api.management.AdminCredentialReset
 import dev.thunderid.android.api.management.AdministrationFlowConfigKey
 import dev.thunderid.android.api.management.AdministrationMode
 import dev.thunderid.android.api.management.ManagedUser
@@ -45,8 +46,10 @@ import dev.thunderid.compose.management.rememberGetUser
 import dev.thunderid.compose.management.rememberGetUserGroups
 import dev.thunderid.compose.management.rememberResourceQuery
 import dev.thunderid.compose.management.rememberSendUserAttributeVerification
+import dev.thunderid.compose.management.rememberSendUserCredentialReset
 import dev.thunderid.compose.management.rememberUpdateUser
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Presents one user: its attributes and the groups it belongs to. Holds no data of its own.
@@ -54,7 +57,9 @@ import kotlinx.coroutines.launch
  * Delete and edit are shown only when [onDelete] and [onUpdate] are set, and never for a read-only user.
  * Delete asks for confirmation first. The user's access status is shown as a translated label. When the server
  * reports verified attributes, stored email and mobile fields show their verification status. With [onSendVerification],
- * an unverified email of a writable user offers a verification link.
+ * an unverified email of a writable user offers a verification link. With [onSendCredentialReset], each name in
+ * [resettableCredentials] offers a reset link in a Credentials panel; each send asks for confirmation first, and
+ * the action is disabled while the account is suspended or expired.
  *
  * @param error A translated message to show.
  * @param hiddenAttributes Attributes never shown or edited.
@@ -66,10 +71,15 @@ import kotlinx.coroutines.launch
  * @param sentVerification What the last sent verification link reported. Its masked destination is shown in a
  *   success message.
  * @param onSendVerification Sends the user a link to verify the given attribute.
+ * @param resettableCredentials The credentials a reset link can be sent for, such as from
+ *   [AdminCredentialReset.resettableCredentials]. Shown only with [onSendCredentialReset].
+ * @param sentCredentialReset The credential the last reset link was sent for, shown in a success message.
+ * @param onSendCredentialReset Sends the user a link to set a new value for the given credential.
  * @param userSchema The user's type schema. Without it, only server-recorded verified status is shown.
  * @param actions Controls rendered next to the user's name.
  * @param content Renders custom UI in place of the default view, from the user, their visible attributes and
- *   groups, their verification status, the loading and error state, and the allowed actions.
+ *   groups, their verification status, the credentials a reset link can be sent for, the loading and error state,
+ *   and the allowed actions.
  */
 @Composable
 fun BaseUserDetails(
@@ -91,16 +101,23 @@ fun BaseUserDetails(
     onSendVerification: ((String) -> Unit)? = null,
     userSchema: Map<String, PropertyDefinition>? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    resettableCredentials: List<String> = emptyList(),
+    isSendingCredentialReset: Boolean = false,
+    sentCredentialReset: String? = null,
+    onSendCredentialReset: ((String) -> Unit)? = null,
     content: (@Composable (UserDetailsState) -> Unit)? = null,
 ) {
     val i18n = LocalThunderID.current.i18n
+    // A save, send, lifecycle action or deletion in flight blocks the others.
+    val isBusy = isUpdating || isSendingVerification || isSendingCredentialReset || isRunningLifecycleAction || isDeleting
+    val reset = credentialResetOffer(user, resettableCredentials, onSendCredentialReset, isBlocked = isLoading || isBusy)
     var draft by remember(user?.id) { mutableStateOf<Map<String, String>?>(null) }
     var sendingAttribute by remember(user?.id) { mutableStateOf<String?>(null) }
     val verifiableAttributes = adminVerifiableAttributes(user, hiddenAttributes, userSchema)
     val sendableAttributes =
         if (onSendVerification != null) sendableVerificationAttributes(user, verifiableAttributes, userSchema) else emptyList()
     if (content != null) {
-        val send = onSendVerification.takeUnless { sendableAttributes.isEmpty() || isLoading || isUpdating || isSendingVerification }
+        val send = onSendVerification.takeUnless { sendableAttributes.isEmpty() || isLoading || isBusy }
         Box(modifier = modifier) {
             content(
                 UserDetailsState(
@@ -123,6 +140,11 @@ fun BaseUserDetails(
                     isSendingVerification = isSendingVerification,
                     sentVerification = sentVerification,
                     sendableAttributes = sendableAttributes,
+                    resettableCredentials = reset.credentials,
+                    credentialResetHeld = reset.isHeld,
+                    onSendCredentialReset = reset.send,
+                    isSendingCredentialReset = isSendingCredentialReset,
+                    sentCredentialReset = sentCredentialReset,
                 ),
             )
         }
@@ -168,14 +190,26 @@ fun BaseUserDetails(
             }
         },
     ) {
-        error?.let { AdminErrorBanner(it) }
-        if (error == null && sentVerification != null) {
-            if (sentVerification.emailSent == false) {
+        when {
+            error != null -> {
+                AdminErrorBanner(error)
+            }
+
+            sentVerification?.emailSent == false -> {
                 AdminErrorBanner(i18n.resolve("admin.users.details.verification.error"))
-            } else {
+            }
+
+            sentVerification != null -> {
                 AdminSuccessNotice(
                     verificationSentMessage(i18n, sentVerification),
                     Modifier.testTag(adminTag("user-details", "verification", "sent")),
+                )
+            }
+
+            sentCredentialReset != null -> {
+                AdminSuccessNotice(
+                    i18n.translate("admin.users.details.credentials.sent", "credential" to sentCredentialReset),
+                    Modifier.testTag(adminTag("user-details", "credential-reset", "sent")),
                 )
             }
         }
@@ -190,6 +224,7 @@ fun BaseUserDetails(
                     {
                         OutlinedButton(
                             onClick = { draft = editable },
+                            enabled = !isBusy,
                             modifier = Modifier.testTag(adminTag("user-details", "edit")),
                         ) { Text(i18n.resolve("admin.users.details.edit.action")) }
                     }
@@ -212,7 +247,7 @@ fun BaseUserDetails(
                     AdminFormActions(
                         block = "user-details",
                         submitLabel = i18n.resolve("admin.users.details.edit.save"),
-                        canSubmit = true,
+                        canSubmit = !isBusy,
                         isSubmitting = isUpdating,
                         onCancel = { draft = null },
                         onSubmit = {
@@ -233,7 +268,7 @@ fun BaseUserDetails(
                                     value = stringifyAttribute(value),
                                     isVerified = user.verifiedAttributes?.get(name) != null,
                                     isSending = isSendingVerification && sendingAttribute == name,
-                                    isUpdating = isLoading || isUpdating || isSendingVerification,
+                                    isUpdating = isLoading || isBusy,
                                     onSend =
                                         onSendVerification?.takeIf { name in sendableAttributes }?.let { send ->
                                             {
@@ -264,14 +299,20 @@ fun BaseUserDetails(
                 items = groups.map { AdminChip(it.id, it.name) },
             )
         }
+        if (reset.credentials.isNotEmpty()) {
+            UserCredentialResetPanel(
+                block = "user-details",
+                userId = user?.id.orEmpty(),
+                userName = displayName,
+                credentials = reset.credentials,
+                isHeld = reset.isHeld,
+                isSending = isSendingCredentialReset,
+                isBusy = isLoading || isBusy,
+                onSend = { reset.send?.invoke(it) },
+            )
+        }
     }
 }
-
-/** The user type to read for its schema: only with [attributeVerification] on and a server that reports status. */
-internal fun verificationUserTypeHandle(
-    user: ManagedUser?,
-    attributeVerification: Boolean,
-): String? = user?.takeIf { attributeVerification && it.verifiedAttributes != null }?.type
 
 /** Whether to offer the Verify action: it is on and the server configures the flow to run. */
 internal fun offersVerificationLink(
@@ -291,8 +332,13 @@ internal fun offersVerificationLink(
  * @param attributeVerification Lets a verification link be sent to the user's unverified email from this view. It
  *   runs the administrator-initiated verification flow the server configures, and is offered only when it
  *   configures one (reading it needs a token that may read the server configuration). The user's type, whose
- *   schema tells which attributes can be verified, is read only while this is on. The user finishes from the link,
+ *   schema tells which attributes can be verified, is read only while this or [credentialReset] is on. The user finishes from the link,
  *   and is read again afterwards. Off by default.
+ * @param credentialReset Lets a link be sent to the user to set a new value for a text credential in their type,
+ *   such as a password. It runs the administrator-initiated reset flow the server configures under
+ *   `adminUserCredentialResetFlow`, and is offered only when it configures one (reading it needs a token that may
+ *   read the server configuration). Sending needs a `baseUrl` and permission to update the user, and asks for
+ *   confirmation first, since the current value stops working once the link is sent. Off by default.
  * @param administrationMode How the delete runs: [AdministrationMode.FLOW] runs the user deletion flow the server
  *   configures, which revokes the user's grants and ends their sessions before the record goes. Defaults to
  *   [AdministrationMode.NATIVE], which calls the API directly.
@@ -311,6 +357,7 @@ fun UserDetails(
     onDeleted: (() -> Unit)? = null,
     hiddenAttributes: List<String> = listOf("password"),
     actions: (@Composable RowScope.() -> Unit)? = null,
+    credentialReset: Boolean = false,
     content: (@Composable (UserDetailsState) -> Unit)? = null,
 ) {
     val i18n = LocalThunderID.current.i18n
@@ -327,8 +374,16 @@ fun UserDetails(
         }
     val verificationHandle = verificationFlow.data
     val verification = key(userId, verificationHandle) { rememberSendUserAttributeVerification(verificationHandle) }
+    val resetFlow =
+        rememberResourceQuery(listOf(ADMINISTRATION_FLOWS_QUERY_KEY, "credential-reset"), credentialReset) {
+            it.administration.resolveFlowHandles(listOf(AdministrationFlowConfigKey.ADMIN_USER_CREDENTIAL_RESET))[
+                AdministrationFlowConfigKey.ADMIN_USER_CREDENTIAL_RESET,
+            ]
+        }
+    val resetHandle = adminCredentialResetFlowHandle(credentialReset, resetFlow.data)
+    val reset = key(userId, resetHandle) { rememberSendUserCredentialReset(resetHandle) }
     val loaded = user.data
-    val typeHandle = verificationUserTypeHandle(loaded, attributeVerification)
+    val typeHandle = detailsUserTypeHandle(loaded, attributeVerification, credentialReset)
     val userType =
         rememberResourceQuery(listOf(UserQueryKeys.USER_TYPES, "handle=${typeHandle.orEmpty()}"), enabled = typeHandle != null) {
             it.userTypes.findByHandle(requireNotNull(typeHandle))
@@ -341,9 +396,26 @@ fun UserDetails(
             enabled = lifecycleActions,
             invalidatedKeys = listOf(listOf(UserQueryKeys.USER, userId), listOf(UserQueryKeys.USERS)),
         )
+    val schema = userType.data?.takeIf { userType.error == null && it.handle == loaded?.type }?.schema
+    val isBusy =
+        update.isLoading || user.isLoading || verification.isLoading || reset.isLoading || lifecycle.isRunning ||
+            deletion.isLoading
+    // Claimed before the launch, so a second call before recomposition sends nothing.
+    val sendInFlight = remember(userId) { AtomicBoolean(false) }
+
+    fun launchSend(send: suspend () -> Unit) {
+        if (isBusy || !sendInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                send()
+            } finally {
+                sendInFlight.set(false)
+            }
+        }
+    }
     BaseUserDetails(
         user = loaded,
-        userSchema = userType.data?.schema.takeIf { userType.error == null },
+        userSchema = schema.takeIf { attributeVerification },
         modifier = modifier,
         groups = groups.data?.groups.orEmpty(),
         error =
@@ -351,9 +423,19 @@ fun UserDetails(
                 ?: toManagementErrorMessage(i18n, deletion.error, "admin.users.details.delete.error")
                 ?: toManagementErrorMessage(i18n, update.error, "admin.users.details.edit.error")
                 ?: toManagementErrorMessage(i18n, verification.error, "admin.users.details.verification.error")
+                ?: toManagementErrorMessage(i18n, reset.error, "admin.users.details.credentials.error")
                 ?: toManagementErrorMessage(i18n, lifecycle.error, "admin.common.lifecycle.error")
                 ?: toManagementErrorMessage(i18n, lifecycle.loadError, "admin.common.lifecycle.load_error")
-                ?: toManagementErrorMessage(i18n, verificationFlow.error ?: userType.error, "admin.users.details.verification.load_error"),
+                ?: toManagementErrorMessage(
+                    i18n,
+                    verificationFlow.error ?: userType.error.takeIf { attributeVerification },
+                    "admin.users.details.verification.load_error",
+                )
+                ?: toManagementErrorMessage(
+                    i18n,
+                    resetFlow.error ?: userType.error.takeIf { credentialReset },
+                    "admin.users.details.credentials.load_error",
+                ),
         hiddenAttributes = hiddenAttributes,
         isLoading = user.isLoading,
         isDeleting = deletion.isLoading,
@@ -368,6 +450,8 @@ fun UserDetails(
             if (editable && loaded != null) {
                 { attributes ->
                     scope.launch {
+                        verification.reset()
+                        reset.reset()
                         update.mutate(
                             userId to UpdateManagedUserRequest(ouId = loaded.ouId, type = loaded.type, attributes = attributes),
                         )
@@ -384,11 +468,27 @@ fun UserDetails(
         onSendVerification =
             if (offersVerificationLink(attributeVerification, verificationHandle)) {
                 { attribute ->
-                    scope.launch {
-                        if (!update.isLoading && !user.isLoading && !verification.isLoading) {
-                            verification.reset()
-                            verification.mutate(userId to attribute)
-                        }
+                    launchSend {
+                        update.reset()
+                        reset.reset()
+                        verification.reset()
+                        verification.mutate(userId to attribute)
+                    }
+                }
+            } else {
+                null
+            },
+        resettableCredentials = AdminCredentialReset.resettableCredentials(schema),
+        isSendingCredentialReset = reset.isLoading,
+        sentCredentialReset = reset.data,
+        onSendCredentialReset =
+            if (resetHandle != null) {
+                { credential ->
+                    launchSend {
+                        update.reset()
+                        verification.reset()
+                        reset.reset()
+                        reset.mutate(userId to credential)
                     }
                 }
             } else {

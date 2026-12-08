@@ -11,7 +11,7 @@ import dev.thunderid.android.ThunderIDFetcher
  * The effective access status of a user, agent or application, computed by the server when the record is
  * read or updated and never sent on a write.
  *
- * @property value `ACTIVE`, `LOCKED` or `SUSPENDED` (applications are never `LOCKED`). See [AccessStatusValue].
+ * @property value `ACTIVE`, `LOCKED`, `SUSPENDED` or `EXPIRED` (applications are never `LOCKED`). See [AccessStatusValue].
  * @property details Why the status applies and how it is cleared. Absent for `ACTIVE` and for applications.
  */
 data class AccessStatus(
@@ -31,6 +31,9 @@ object AccessStatusValue {
     const val ACTIVE = "ACTIVE"
     const val LOCKED = "LOCKED"
     const val SUSPENDED = "SUSPENDED"
+
+    /** The account is past its validity period. */
+    const val EXPIRED = "EXPIRED"
 }
 
 /**

@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -129,11 +131,12 @@ val CustomRenderSpecs: List<ComponentSpec> =
                 val head =
                     if (story == "live") {
                         "UserDetails(userId = ${quote(props.text("userId"))}, deletable = true, lifecycleActions = true, " +
-                            "attributeVerification = true)"
+                            "attributeVerification = true, credentialReset = true)"
                     } else {
                         "BaseUserDetails(user = user, groups = groups, userSchema = userSchema, onDelete = {}, " +
                             "lifecycleActions = actions, onLifecycleAction = { action, note -> }, " +
-                            "onSendVerification = { attribute -> })"
+                            "onSendVerification = { attribute -> }, resettableCredentials = listOf(\"password\"), " +
+                            "onSendCredentialReset = { credential -> })"
                     }
                 """
                 |$head { details ->
@@ -153,6 +156,22 @@ val CustomRenderSpecs: List<ComponentSpec> =
                 |                TextButton(onClick = { send(name) }, enabled = !details.isSendingVerification) { Text("Verify") }
                 |            }
                 |        }
+                |        // The current value stops working once a link is sent: confirm, then call send(name).
+                |        var confirming by remember(details.user?.id) { mutableStateOf<String?>(null) }
+                |        if (details.credentialResetHeld) Text("Reset unavailable while suspended or expired")
+                |        details.resettableCredentials.forEach { name ->
+                |            OutlinedButton(onClick = { confirming = name }, enabled = details.onSendCredentialReset != null) { Text("Reset ${'$'}name") }
+                |        }
+                |        confirming?.let { name ->
+                |            AlertDialog(
+                |                onDismissRequest = { confirming = null },
+                |                text = { Text("Send a reset link for ${'$'}name?") },
+                |                confirmButton = { TextButton(onClick = { confirming = null; details.onSendCredentialReset?.invoke(name) }) { Text("Send link") } },
+                |                dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
+                |            )
+                |        }
+                |        details.sentCredentialReset?.let { Text("Reset link sent for ${'$'}it") }
+                |        details.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 |    }
                 |}
                 """.trimMargin()
@@ -377,11 +396,13 @@ fun CustomRenderPreview(
                     deletable = true,
                     lifecycleActions = true,
                     attributeVerification = true,
+                    credentialReset = true,
                     onDeleted = onTap,
                 ) { UserCard(it) }
             } else {
                 var status by remember { mutableStateOf(AccessStatusValue.LOCKED) }
                 var sent by remember { mutableStateOf<UserAttributeVerificationResult?>(null) }
+                var resetSent by remember { mutableStateOf<String?>(null) }
                 BaseUserDetails(
                     user = AdminSamples.verifiableUser(emailVerified = false).copy(status = AccessStatus(status)),
                     userSchema = AdminSamples.userVerificationSchema,
@@ -401,6 +422,12 @@ fun CustomRenderPreview(
                     sentVerification = sent,
                     onSendVerification = {
                         sent = AdminSamples.sentVerification
+                        onTap()
+                    },
+                    resettableCredentials = listOf("password"),
+                    sentCredentialReset = resetSent,
+                    onSendCredentialReset = {
+                        resetSent = it
                         onTap()
                     },
                 ) { UserCard(it) }
@@ -506,12 +533,47 @@ private fun UserCard(details: UserDetailsState) {
                 }
             }
             details.onLifecycleAction?.let { run -> LifecycleRow(details.lifecycleActions, details.isRunningLifecycleAction, run) }
+            CredentialResetRow(details)
+            details.error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
             details.onDelete?.let { delete ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = delete) { Text("Delete user", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
+    }
+}
+
+/**
+ * The reset links a custom render was handed. The current value stops working once a link is sent, so each one
+ * asks for confirmation here too.
+ */
+@Composable
+private fun CredentialResetRow(details: UserDetailsState) {
+    var confirming by remember(details.user?.id) { mutableStateOf<String?>(null) }
+    details.sentCredentialReset?.let {
+        Text("Reset link sent for $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+    }
+    if (details.credentialResetHeld) Text("Reset unavailable while suspended or expired", fontSize = 13.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        details.resettableCredentials.forEach { name ->
+            OutlinedButton(onClick = { confirming = name }, enabled = details.onSendCredentialReset != null) {
+                Text(if (details.isSendingCredentialReset) "Sending…" else "Reset $name")
+            }
+        }
+    }
+    confirming?.let { name ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            text = { Text("Send a reset link for $name? The current value stops working.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = null
+                    details.onSendCredentialReset?.invoke(name)
+                }) { Text("Send link") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
+        )
     }
 }
 

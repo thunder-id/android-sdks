@@ -178,6 +178,15 @@ internal object HiInStrings {
             "admin.users.details.verification.sent" to "सत्यापन लिंक {destination} पर भेजा गया।",
             "admin.users.details.verification.sent_generic" to "सत्यापन लिंक भेजा गया।",
             "admin.users.details.verification.error" to "सत्यापन लिंक नहीं भेजा जा सका। कृपया फिर से प्रयास करें।",
+            "admin.users.details.credentials" to "क्रेडेंशियल",
+            "admin.users.details.credentials.reset" to "रीसेट लिंक भेजें",
+            "admin.users.details.credentials.reset_confirm" to
+                "{name} को नया {credential} सेट करने के लिए लिंक भेजें? लिंक भेजते ही मौजूदा {credential} काम करना बंद कर देगा।",
+            "admin.users.details.credentials.sent" to
+                "रीसेट लिंक भेजा गया। जब तक उपयोगकर्ता नया सेट नहीं करता, {credential} काम नहीं करेगा।",
+            "admin.users.details.credentials.error" to "रीसेट लिंक नहीं भेजा जा सका। कृपया फिर से प्रयास करें।",
+            "admin.users.details.credentials.held" to "खाता निलंबित या समाप्त होने पर रीसेट लिंक नहीं भेजा जा सकता।",
+            "admin.users.details.credentials.load_error" to "क्रेडेंशियल रीसेट सेटिंग्स लोड नहीं हो सकीं।",
             "admin.groups.list.title" to "समूह",
             "admin.groups.list.columns.name" to "नाम",
             "admin.groups.list.columns.description" to "विवरण",

@@ -34,6 +34,7 @@ enum class AdministrationMode(
  */
 object AdministrationFlowConfigKey {
     const val ADMIN_ATTRIBUTE_VERIFICATION = "adminAttributeVerificationFlow"
+    const val ADMIN_USER_CREDENTIAL_RESET = "adminUserCredentialResetFlow"
     const val ACTION_DELETION = "actionDeletionFlow"
     const val AGENT_SUSPEND = "agentSuspendFlow"
     const val AGENT_UNLOCK = "agentUnlockFlow"
@@ -61,6 +62,7 @@ object AdministrationFlowInput {
     const val ACTION = "targetActionId"
     const val APPLICATION = "targetApplicationId"
     const val ASSIGNEE = "targetAssigneeId"
+    const val CREDENTIAL = "credential"
     const val GROUP = "targetGroupId"
     const val MEMBER = "targetMemberId"
     const val OPERATOR_NOTE = "operatorNote"
@@ -123,7 +125,9 @@ data class ManagedFlow(
  *   `resolveAdministrationFlowId-NotFoundError-001`, `regenerateClientSecret-FlowError-001` and
  *   `{operation}-NotConfiguredError-001` (`suspendUser`, `unsuspendUser`, `unlockUser`, `suspendAgent`,
  *   `unsuspendAgent`, `unlockAgent`, `suspendApplication`, `unsuspendApplication`), and
- *   `sendUserAttributeVerification-NotConfiguredError-001`, `sendUserAttributeVerification-UnexpectedStateError-001` and `sendUserAttributeVerification-FlowError-001`.
+ *   `sendUserAttributeVerification-NotConfiguredError-001`, `sendUserAttributeVerification-UnexpectedStateError-001` and `sendUserAttributeVerification-FlowError-001`,
+ *   and `sendUserCredentialReset-NotConfiguredError-001`, `sendUserCredentialReset-UnexpectedStateError-001` and
+ *   `sendUserCredentialReset-FlowError-001`.
  * @property flowError The error of the step that refused, when one did.
  */
 class AdministrationFlowError(

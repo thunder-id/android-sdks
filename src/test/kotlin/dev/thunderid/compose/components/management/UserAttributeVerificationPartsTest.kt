@@ -154,10 +154,15 @@ class UserAttributeVerificationPartsTest {
     }
 
     @Test
-    fun `reads the user type only with verification on and status reported`() {
-        assertEquals("person", verificationUserTypeHandle(user(verified), attributeVerification = true))
-        assertNull(verificationUserTypeHandle(user(verified), attributeVerification = false))
-        assertNull(verificationUserTypeHandle(user(verifiedAttributes = null), attributeVerification = true))
+    fun `reads the user type only with verification on and status reported, or with the reset on`() {
+        assertEquals("person", detailsUserTypeHandle(user(verified), attributeVerification = true, credentialReset = false))
+        assertNull(detailsUserTypeHandle(user(verified), attributeVerification = false, credentialReset = false))
+        assertNull(detailsUserTypeHandle(user(verifiedAttributes = null), attributeVerification = true, credentialReset = false))
+        assertEquals(
+            "person",
+            detailsUserTypeHandle(user(verifiedAttributes = null), attributeVerification = false, credentialReset = true),
+        )
+        assertNull(detailsUserTypeHandle(null, attributeVerification = true, credentialReset = true))
     }
 
     @Test

@@ -128,6 +128,12 @@ data class AgentCreateFormState(
  *   allowed, including for read-only users.
  * @property sentVerification What the last sent verification link reported, such as its masked destination.
  * @property sendableAttributes The unverified email fields that support sending a link when the action is available.
+ * @property resettableCredentials The credentials a reset link can be sent for. Empty when sending is not allowed,
+ *   including for read-only users.
+ * @property credentialResetHeld Whether a reset link cannot be sent now, because the account is suspended or expired.
+ * @property onSendCredentialReset Sends the user a link to set a new value for the given credential, which stops
+ *   working once the link is sent. Ask for confirmation first. `null` when sending is not allowed or the reset is held.
+ * @property sentCredentialReset The credential the last reset link was sent for.
  */
 data class UserDetailsState(
     val user: ManagedUser?,
@@ -149,6 +155,11 @@ data class UserDetailsState(
     val isSendingVerification: Boolean = false,
     val sentVerification: UserAttributeVerificationResult? = null,
     val sendableAttributes: List<String> = emptyList(),
+    val resettableCredentials: List<String> = emptyList(),
+    val credentialResetHeld: Boolean = false,
+    val onSendCredentialReset: ((String) -> Unit)? = null,
+    val isSendingCredentialReset: Boolean = false,
+    val sentCredentialReset: String? = null,
 )
 
 /**

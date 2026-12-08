@@ -218,6 +218,21 @@ fun rememberSendUserAttributeVerification(
         client.users.sendAttributeVerification(id, attribute, handle, fetcher)
     }
 
+/**
+ * Remembers a mutation that sends a user a link to set a new value for a credential, through the
+ * administrator-initiated reset flow, and returns the credential's name. A null [handle] resolves the one the
+ * server configures when the mutation runs. Its input is the user's ID and the credential.
+ */
+@Composable
+fun rememberSendUserCredentialReset(
+    handle: String? = null,
+    fetcher: ThunderIDFetcher? = null,
+): ResourceMutationState<Pair<String, String>, String> =
+    rememberResourceMutation({ _ -> emptyList() }) { client, (id, credential) ->
+        client.users.sendCredentialReset(id, credential, handle, fetcher)
+        credential
+    }
+
 // MARK: - Agents
 
 /** Loads a page of agents, of the project [projectId] when it is set. */

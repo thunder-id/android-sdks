@@ -178,6 +178,15 @@ internal object SiLkStrings {
             "admin.users.details.verification.sent" to "සත්‍යාපන සබැඳිය {destination} වෙත යවන ලදී.",
             "admin.users.details.verification.sent_generic" to "සත්‍යාපන සබැඳිය යවන ලදී.",
             "admin.users.details.verification.error" to "සත්‍යාපන සබැඳිය යැවිය නොහැකි විය. නැවත උත්සාහ කරන්න.",
+            "admin.users.details.credentials" to "අක්තපත්‍ර",
+            "admin.users.details.credentials.reset" to "යළි සැකසීමේ සබැඳිය යවන්න",
+            "admin.users.details.credentials.reset_confirm" to
+                "නව {credential} එකක් සැකසීමට {name} වෙත සබැඳියක් යවන්නද? සබැඳිය යැවූ විගස වත්මන් {credential} ක්‍රියා නොකරයි.",
+            "admin.users.details.credentials.sent" to "යළි සැකසීමේ සබැඳිය යවන ලදී. පරිශීලකයා නව එකක් " +
+                "සකසන තුරු {credential} ක්‍රියා නොකරයි.",
+            "admin.users.details.credentials.error" to "යළි සැකසීමේ සබැඳිය යැවිය නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
+            "admin.users.details.credentials.held" to "ගිණුම අත්හිටුවා ඇති හෝ කල් ඉකුත් වී ඇති විට යළි සැකසීමේ සබැඳියක් යැවිය නොහැක.",
+            "admin.users.details.credentials.load_error" to "අක්තපත්‍ර යළි සැකසීමේ සැකසුම් පූරණය කළ නොහැකි විය.",
             "admin.groups.list.title" to "කණ්ඩායම්",
             "admin.groups.list.columns.name" to "නම",
             "admin.groups.list.columns.description" to "විස්තරය",

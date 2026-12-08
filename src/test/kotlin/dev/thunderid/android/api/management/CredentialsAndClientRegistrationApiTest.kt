@@ -140,7 +140,8 @@ class CredentialsAndClientRegistrationApiTest {
             val fetcher =
                 CredentialRecordingFetcher(
                     """{"id":"pd-1","handle":"age-check","ouId":"ou-1","vct":"urn:example:pid:1","format":"dc+sd-jwt",""" +
-                        """"mandatoryClaims":["birthdate"],"claimValues":{"country":["LK","SE"]},"enforceTrustedIssuer":true}""",
+                        """"mandatoryClaims":["birthdate"],"claimValues":{"country":["LK","SE"]},"trustedIssuers":["vc-1"],""" +
+                        """"canSignIn":false}""",
                 )
             val definitions = client(fetcher).presentationDefinitions
             val request =
@@ -148,9 +149,9 @@ class CredentialsAndClientRegistrationApiTest {
                     handle = "age-check",
                     ouId = "ou-1",
                     vct = "urn:example:pid:1",
+                    trustedIssuers = listOf("vc-1"),
                     mandatoryClaims = listOf("birthdate"),
                     claimValues = mapOf("country" to listOf("LK", "SE")),
-                    enforceTrustedIssuer = true,
                 )
 
             val read = definitions.get("pd-1")
@@ -169,13 +170,14 @@ class CredentialsAndClientRegistrationApiTest {
             )
             assertEquals(
                 json(
-                    """{"handle":"age-check","ouId":"ou-1","vct":"urn:example:pid:1","mandatoryClaims":["birthdate"],""" +
-                        """"claimValues":{"country":["LK","SE"]},"enforceTrustedIssuer":true}""",
+                    """{"handle":"age-check","ouId":"ou-1","vct":"urn:example:pid:1","trustedIssuers":["vc-1"],""" +
+                        """"mandatoryClaims":["birthdate"],"claimValues":{"country":["LK","SE"]}}""",
                 ),
                 fetcher.bodies()[1],
             )
             assertEquals(listOf("LK", "SE"), read.claimValues?.get("country"))
-            assertEquals(true, read.enforceTrustedIssuer)
+            assertEquals(listOf("vc-1"), read.trustedIssuers)
+            assertEquals(false, read.canSignIn)
         }
 
     @Test

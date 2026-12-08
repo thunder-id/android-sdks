@@ -1,0 +1,25 @@
+{
+  "title": "ThunderID Android SDK",
+  "releaseName": "ThunderID Android SDKs",
+  "repository": "thunder-id/android-sdks",
+  "tagPrefix": "v",
+  "versionFiles": [
+    {
+      "path": "build.gradle.kts",
+      "pattern": "^(\\s*version = \")([^\"]+)(\")"
+    }
+  ],
+  "ignore": [
+    ".github",
+    ".agent",
+    ".claude",
+    ".coderabbit.yaml",
+    ".gitattributes",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CHANGELOG.md",
+    "playground",
+    "src/test",
+    "tests"
+  ]
+}

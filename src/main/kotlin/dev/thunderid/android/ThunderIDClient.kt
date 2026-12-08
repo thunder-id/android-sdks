@@ -7,6 +7,10 @@ import dev.thunderid.android.api.account.AccessibleOrganizationUnits
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsOptions
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsResponse
 import dev.thunderid.android.api.account.CurrentOrganizationUnit
+import dev.thunderid.android.api.account.ManagedSession
+import dev.thunderid.android.api.account.ManagedSessionListResponse
+import dev.thunderid.android.api.account.ManagedSessionParticipant
+import dev.thunderid.android.api.account.ManagedSessionRevocationResponse
 import dev.thunderid.android.api.account.SuspendAllMeAgentsResponse
 import dev.thunderid.android.api.account.UpdateMeAgentRequest
 import dev.thunderid.android.api.account.currentOrganizationUnitFrom
@@ -1326,6 +1330,72 @@ class ThunderIDClient internal constructor(
         requireInitialized()
         val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
         return ManagementTransport(http, "${requireApiBase("call /users/me/agents")}/users/me/agents", fetcher = null)
+    }
+
+    // MARK: - Sessions
+
+    /**
+     * Returns a page of the signed-in user's live sessions, most recently active first, from
+     * `GET /users/me/sessions`. The session that issued the access token has `isCurrent` set.
+     *
+     * Like the other `/users/me` operations, these requests go through the SDK's own transport with the user's
+     * token, never `ThunderIDConfig.http.fetcher`.
+     */
+    suspend fun getMeSessions(
+        limit: Int? = null,
+        offset: Int? = null,
+    ): ManagedSessionListResponse {
+        val page: ManagedSessionListResponse =
+            meSessions().request(
+                "GET",
+                query = mapOf("limit" to limit?.toString(), "offset" to offset?.toString()),
+                fetcher = null,
+            )
+        return page.copy(sessions = page.sessions.map(::withParticipants))
+    }
+
+    /**
+     * Revokes one of the signed-in user's sessions, signing it out, and returns the session revoked. A session the
+     * user does not have, or no longer has, is left as it is, and the result holds no session.
+     */
+    suspend fun revokeMeSession(sessionId: String): ManagedSessionRevocationResponse {
+        val response: ManagedSessionRevocationResponse? = meSessions().requestOrNull("DELETE", listOf(sessionId), fetcher = null)
+        return revocationOf(response)
+    }
+
+    /**
+     * Revokes the signed-in user's sessions, signing them out, and returns the sessions revoked. Without
+     * [excludeCurrent] the session that issued the access token is revoked too, which ends the token this call was
+     * made with. With it, that session is kept, and the server refuses the request when the access token does not
+     * identify a session.
+     */
+    suspend fun revokeMeSessions(excludeCurrent: Boolean = false): ManagedSessionRevocationResponse {
+        val response: ManagedSessionRevocationResponse? =
+            meSessions().requestOrNull(
+                "DELETE",
+                query = mapOf("excludeCurrent" to if (excludeCurrent) "true" else null),
+                fetcher = null,
+            )
+        return revocationOf(response)
+    }
+
+    /** A revocation's result, with no session when the server answered with no body. */
+    private fun revocationOf(response: ManagedSessionRevocationResponse?): ManagedSessionRevocationResponse {
+        val sessions: List<ManagedSession>? = response?.sessions
+        return ManagedSessionRevocationResponse(sessions.orEmpty().map(::withParticipants))
+    }
+
+    /** [session] with an empty participant list when the response had none, since Gson leaves a missing list null. */
+    private fun withParticipants(session: ManagedSession): ManagedSession {
+        val participants: List<ManagedSessionParticipant>? = session.participants
+        return session.copy(participants = participants.orEmpty())
+    }
+
+    /** `/users/me/sessions` on the API base, through the SDK's own transport: no `http.fetcher`. */
+    private fun meSessions(): ManagementTransport {
+        requireInitialized()
+        val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
+        return ManagementTransport(http, "${requireApiBase("call /users/me/sessions")}/users/me/sessions", fetcher = null)
     }
 
     // MARK: - Self user attribute verification

@@ -109,6 +109,14 @@ internal class ManagementTransport(
         fetcher: ThunderIDFetcher?,
     ): T = httpClient.send(method, path(segments, query), encodeBody(body), fetcher ?: this.fetcher)
 
+    /** Like [request], but `null` when the server answers with no body, such as a 204. */
+    suspend inline fun <reified T : Any> requestOrNull(
+        method: String,
+        segments: List<String> = emptyList(),
+        query: Map<String, String?> = emptyMap(),
+        fetcher: ThunderIDFetcher?,
+    ): T? = httpClient.sendOrNull(method, path(segments, query), null, fetcher ?: this.fetcher)
+
     /** [body] as JSON. A [JsonBody] is sent as it is, so it can carry an explicit `null` member. */
     @PublishedApi
     internal fun encodeBody(body: Any?): String? =

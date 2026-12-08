@@ -1,3 +1,11 @@
+## 1.19.0
+
+### 🚀 Features
+* Send a credential reset link from UserDetails by @PasinduYeshan in https://github.com/thunder-id/android-sdks/pull/75
+
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.18.0...v1.19.0
+
 ## 1.18.0
 
 ### ✨ Improvements

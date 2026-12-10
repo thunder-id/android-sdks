@@ -32,6 +32,8 @@ import dev.thunderid.android.ThunderIDHttpRequest
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsOptions
 import dev.thunderid.android.api.account.MeAgentSuspensionAction
 import dev.thunderid.android.api.account.OrganizationUnitScope
+import dev.thunderid.android.api.account.describeSessionList
+import dev.thunderid.android.api.account.getSessionDeviceName
 import dev.thunderid.android.api.auth.CIBAInitiateOptions
 import dev.thunderid.android.api.auth.FederatedAuthSession
 import dev.thunderid.android.api.auth.OrganizationUnitSwitchResult
@@ -96,6 +98,7 @@ val CheckDefs =
         CheckDef("verification", "Session", "Attribute verification", "verifyAttribute() · verifiedAttributes"),
         CheckDef("orgs", "Session", "Organization units", "getAccessibleOrganizationUnits() · getCurrentOrganizationUnit()"),
         CheckDef("personalAgents", "Session", "Personal agents", "getMeAgents() · getMeAgent()"),
+        CheckDef("activeSessions", "Session", "Active sessions", "getMeSessions() · describeSessionList()"),
         CheckDef(
             "ouSwitch",
             "Session",
@@ -304,6 +307,7 @@ class ChecksController(
             "verification" -> attributeVerification(state)
             "orgs" -> organizationUnitsOfUser(state)
             "personalAgents" -> personalAgents(state)
+            "activeSessions" -> activeSessions(state)
             "ouSwitch" -> switchOrganizationUnit(state, interactive)
             "par" -> pushedAuthorization(state)
             "ciba" -> ciba(state, interactive)
@@ -536,6 +540,20 @@ class ChecksController(
                 agent.status?.value?.lowercase() ?: "no status"
             }
         return pass("${page.totalResults} personal agents; ${resolveAgentName(agent)} is $suspension")
+    }
+
+    /** Lists the signed-in user's sessions and names the current one, without revoking anything. */
+    private suspend fun activeSessions(state: ThunderIDState): CheckResult {
+        if (!state.isSignedIn) return fail("Not signed in. Sign in first.")
+        val page = state.client.getMeSessions(limit = 20)
+        val translate = { key: String, params: Map<String, String> ->
+            params.entries.fold(state.i18n.resolve(key)) { text, (name, value) -> text.replace("{$name}", value) }
+        }
+        val description = describeSessionList(page.sessions, page.totalResults, translate)
+        val current =
+            description.sessions.firstOrNull { it.isCurrent == true }?.let { getSessionDeviceName(it, translate) }
+                ?: "not identified on this page"
+        return pass("${description.totalResults} sessions; this device: $current")
     }
 
     private suspend fun switchOrganizationUnit(

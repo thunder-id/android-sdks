@@ -180,6 +180,20 @@ internal class HttpClient(
         return parseResponse(execute(method, url, jsonBody, requiresAuth, emptyMap(), fetcher, responseError, observe))
     }
 
+    /** Like [send], but `null` when a successful response has no body, such as a 204. */
+    suspend inline fun <reified T : Any> sendOrNull(
+        method: String,
+        url: String,
+        jsonBody: String? = null,
+        fetcher: ThunderIDFetcher? = null,
+    ): T? {
+        if (!url.startsWith("https://")) {
+            throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "Request URL must use HTTPS")
+        }
+        val body = execute(method, url, jsonBody, true, emptyMap(), fetcher)
+        return if (body.isBlank()) null else parseResponse(body)
+    }
+
     /**
      * Runs the request through [fetcher], or the built-in transport, and returns the response body of a
      * 2xx response. Any other status is mapped to an [IAMException].

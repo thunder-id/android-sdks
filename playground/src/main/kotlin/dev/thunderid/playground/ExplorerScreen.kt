@@ -420,6 +420,10 @@ private fun StoryPreview(
             PersonalAgentStoryPreview(componentId, storyId, props, onTap)
         }
 
+        in SessionSpecs.map { it.id } -> {
+            SessionStoryPreview(storyId, props, onTap)
+        }
+
         in CustomRenderSpecs.map { it.id } -> {
             CustomRenderPreview(componentId, storyId, props, onTap)
         }

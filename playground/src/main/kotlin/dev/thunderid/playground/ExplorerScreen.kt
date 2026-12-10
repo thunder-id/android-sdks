@@ -424,6 +424,10 @@ private fun StoryPreview(
             SessionStoryPreview(storyId, props, onTap)
         }
 
+        in PasskeySpecs.map { it.id } -> {
+            PasskeyStoryPreview(storyId, props, onTap)
+        }
+
         in CustomRenderSpecs.map { it.id } -> {
             CustomRenderPreview(componentId, storyId, props, onTap)
         }

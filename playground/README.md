@@ -10,7 +10,7 @@ next time you run it. It is a development tool, not a sample: for a minimal inte
 - **Checks**: capability checks that call the real SDK and report pass or fail with a reason.
   Sign-in through the system browser (Custom Tabs), app-native sign-in (`SignIn`), passkeys
   (Credential Manager), sign-out, the redirect callback, token refresh, secure token storage,
-  user info, the signed-in user's personal agents and active sessions, theming, and translations. Capabilities the Android SDK has no API for (biometric
+  user info, the signed-in user's personal agents, active sessions and passkeys, theming, and translations. Capabilities the Android SDK has no API for (biometric
   unlock, organizations) are shown as unavailable. "Run all checks" runs everything that does not
   need interaction; the browser sign-in, app-native sign-in, and sign-out checks run on tap. The
   summary card also probes the server's `/health/readiness` endpoint.
@@ -40,7 +40,9 @@ next time you run it. It is a development tool, not a sample: for a minimal inte
   **Sample**, **Live** and **Custom rendering** stories, with the details shown as
   suspended by the user or by the organization; picking an agent in the live list sets the one the live details
   story shows. `ActiveSessions`, also under **User**, has **Sample**, **Empty**, **Error**, **Live** and
-  **Custom rendering** stories. The project picked in the live `ProjectSwitcher` story
+  **Custom rendering** stories. `Passkeys`, also under **User**, has **Sample**, **Empty**, **Last passkey**,
+  **Waiting for the device**, **Naming**, **Error**, **Unsupported**, **Live** and **Custom rendering** stories; the
+  live story adds passkeys through Credential Manager. The project picked in the live `ProjectSwitcher` story
   scopes the live `ApplicationList` and `AgentList` stories, and the live `ApplicationCreate` and `AgentCreate`
   stories create in it when no `ouId` is set.
   `UserDetails` also has **Email unverified**, **Verification link sent**, and **Email verified** stories with a

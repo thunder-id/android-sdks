@@ -248,7 +248,8 @@ val ComponentSpecs: List<ComponentSpec> =
             },
         ),
     ).let { specs ->
-        // The personal agent and session components belong to the signed-in user, so they follow the other User components.
+        // The personal agent, session and passkey components belong to the signed-in user, so they follow the other User
+        // components.
         val afterUser = specs.indexOfLast { it.group == "User" } + 1
-        specs.take(afterUser) + PersonalAgentSpecs + SessionSpecs + specs.drop(afterUser)
+        specs.take(afterUser) + PersonalAgentSpecs + SessionSpecs + PasskeySpecs + specs.drop(afterUser)
     } + AdminComponentSpecs + CustomRenderSpecs + OrganizationUnitSpecs + ProjectSpecs

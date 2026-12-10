@@ -34,6 +34,8 @@ import dev.thunderid.android.api.account.MeAgentSuspensionAction
 import dev.thunderid.android.api.account.OrganizationUnitScope
 import dev.thunderid.android.api.account.describeSessionList
 import dev.thunderid.android.api.account.getSessionDeviceName
+import dev.thunderid.android.api.account.isPasskeyCreationSupported
+import dev.thunderid.android.api.account.resolvePasskeyErrorKey
 import dev.thunderid.android.api.auth.CIBAInitiateOptions
 import dev.thunderid.android.api.auth.FederatedAuthSession
 import dev.thunderid.android.api.auth.OrganizationUnitSwitchResult
@@ -99,6 +101,7 @@ val CheckDefs =
         CheckDef("orgs", "Session", "Organization units", "getAccessibleOrganizationUnits() · getCurrentOrganizationUnit()"),
         CheckDef("personalAgents", "Session", "Personal agents", "getMeAgents() · getMeAgent()"),
         CheckDef("activeSessions", "Session", "Active sessions", "getMeSessions() · describeSessionList()"),
+        CheckDef("passkeys", "Session", "Passkeys", "getMePasskeys() · resolvePasskeyErrorKey()"),
         CheckDef(
             "ouSwitch",
             "Session",
@@ -308,6 +311,7 @@ class ChecksController(
             "orgs" -> organizationUnitsOfUser(state)
             "personalAgents" -> personalAgents(state)
             "activeSessions" -> activeSessions(state)
+            "passkeys" -> passkeys(state)
             "ouSwitch" -> switchOrganizationUnit(state, interactive)
             "par" -> pushedAuthorization(state)
             "ciba" -> ciba(state, interactive)
@@ -554,6 +558,23 @@ class ChecksController(
             description.sessions.firstOrNull { it.isCurrent == true }?.let { getSessionDeviceName(it, translate) }
                 ?: "not identified on this page"
         return pass("${description.totalResults} sessions; this device: $current")
+    }
+
+    /**
+     * Lists the signed-in user's passkeys and tells whether this device can add one, without adding or removing
+     * anything. Adding needs the Credential Manager prompt, so it runs from the `Passkeys` live story instead.
+     */
+    private suspend fun passkeys(state: ThunderIDState): CheckResult {
+        if (!state.isSignedIn) return fail("Not signed in. Sign in first.")
+        val passkeys =
+            try {
+                state.client.getMePasskeys().passkeys
+            } catch (e: IAMException) {
+                return fail(state.i18n.resolve(resolvePasskeyErrorKey(e, "user.passkeys.error.load")))
+            }
+        val unnamed = passkeys.count { it.name.isNullOrBlank() }
+        val device = if (isPasskeyCreationSupported()) "this device can add one" else "this device can't add one"
+        return pass("${passkeys.size} passkeys ($unnamed unnamed); $device")
     }
 
     private suspend fun switchOrganizationUnit(

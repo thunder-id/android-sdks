@@ -61,7 +61,8 @@ enum class Tab(
 fun PlaygroundApp(storage: RecordingStorageAdapter) {
     val state = LocalThunderID.current
     val context = LocalContext.current
-    val checks = remember { ChecksController(context.applicationContext, storage) }
+    // The browser checks start a Custom Tab from this context, so it must be the Activity.
+    val checks = remember { ChecksController(context, storage) }
     var tab by rememberSaveable { mutableStateOf(Tab.CHECKS) }
 
     // The SDK has no event stream, so log the auth state the provider publishes.

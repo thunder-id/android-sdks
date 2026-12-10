@@ -1,3 +1,10 @@
+## 1.20.0
+
+### 🚀 Features
+* Add the ActiveSessions component by @UdeshAthukorala in https://github.com/thunder-id/android-sdks/pull/79
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.19.0...v1.20.0
+
 ## 1.19.0
 
 ### 🚀 Features

@@ -1,3 +1,10 @@
+## 1.21.0
+
+### 🚀 Features
+* Add the Passkeys component by @brionmario in https://github.com/thunder-id/android-sdks/pull/82
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.20.0...v1.21.0
+
 ## 1.20.0
 
 ### 🚀 Features

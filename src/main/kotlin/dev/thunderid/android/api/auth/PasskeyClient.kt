@@ -57,19 +57,32 @@ class PasskeyClient(
     suspend fun register(
         context: Context,
         creationOptionsJson: String,
-    ): Map<String, String> {
-        val response =
-            runCatching {
-                credentialManager(context).createCredential(
-                    context = context,
-                    request = CreatePublicKeyCredentialRequest(creationOptionsJson),
-                )
-            }.getOrElse {
-                if (it is CancellationException) throw it
-                throw it.toIAMException()
-            }
-        return extractAttestationInputs(response)
-    }
+    ): Map<String, String> = extractAttestationInputs(createPublicKeyCredential(context, creationOptionsJson))
+
+    /**
+     * Performs a WebAuthn attestation ceremony and returns the credential the device created as Credential
+     * Manager's `registrationResponseJson`: the standard WebAuthn `PublicKeyCredential.toJSON()` shape. Use it
+     * where the whole credential is sent on, as when the signed-in user adds a passkey through
+     * `/users/me/passkeys`.
+     */
+    suspend fun createCredential(
+        context: Context,
+        creationOptionsJson: String,
+    ): String = extractRegistrationResponseJson(createPublicKeyCredential(context, creationOptionsJson))
+
+    private suspend fun createPublicKeyCredential(
+        context: Context,
+        creationOptionsJson: String,
+    ): CreateCredentialResponse =
+        runCatching {
+            credentialManager(context).createCredential(
+                context = context,
+                request = CreatePublicKeyCredentialRequest(creationOptionsJson),
+            )
+        }.getOrElse {
+            if (it is CancellationException) throw it
+            throw it.toIAMException()
+        }
 
     internal fun extractAssertionInputs(response: GetCredentialResponse): Map<String, String> {
         val credential =
@@ -78,11 +91,14 @@ class PasskeyClient(
         return parseAssertionResponseJson(credential.authenticationResponseJson)
     }
 
-    internal fun extractAttestationInputs(response: CreateCredentialResponse): Map<String, String> {
+    internal fun extractAttestationInputs(response: CreateCredentialResponse): Map<String, String> =
+        parseAttestationResponseJson(extractRegistrationResponseJson(response))
+
+    internal fun extractRegistrationResponseJson(response: CreateCredentialResponse): String {
         val credentialResponse =
             response as? CreatePublicKeyCredentialResponse
                 ?: throw IAMException(ThunderIDErrorCode.PASSKEY_FAILED, "No public key credential returned")
-        return parseAttestationResponseJson(credentialResponse.registrationResponseJson)
+        return credentialResponse.registrationResponseJson
     }
 }
 

@@ -7,10 +7,16 @@ import dev.thunderid.android.api.account.AccessibleOrganizationUnits
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsOptions
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsResponse
 import dev.thunderid.android.api.account.CurrentOrganizationUnit
+import dev.thunderid.android.api.account.FinishMePasskeyRegistrationRequest
 import dev.thunderid.android.api.account.ManagedSession
 import dev.thunderid.android.api.account.ManagedSessionListResponse
 import dev.thunderid.android.api.account.ManagedSessionParticipant
 import dev.thunderid.android.api.account.ManagedSessionRevocationResponse
+import dev.thunderid.android.api.account.Passkey
+import dev.thunderid.android.api.account.PasskeyListResponse
+import dev.thunderid.android.api.account.PasskeyRegistrationCredential
+import dev.thunderid.android.api.account.PasskeyRegistrationStartBody
+import dev.thunderid.android.api.account.PasskeyRegistrationStartResponse
 import dev.thunderid.android.api.account.SuspendAllMeAgentsResponse
 import dev.thunderid.android.api.account.UpdateMeAgentRequest
 import dev.thunderid.android.api.account.currentOrganizationUnitFrom
@@ -1396,6 +1402,82 @@ class ThunderIDClient internal constructor(
         requireInitialized()
         val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
         return ManagementTransport(http, "${requireApiBase("call /users/me/sessions")}/users/me/sessions", fetcher = null)
+    }
+
+    // MARK: - Passkeys
+
+    /**
+     * Returns the signed-in user's passkeys from `GET /users/me/passkeys`. The list is not paged.
+     *
+     * Like the other `/users/me` operations, these requests go through the SDK's own transport with the user's
+     * token, never `ThunderIDConfig.http.fetcher`.
+     */
+    suspend fun getMePasskeys(): PasskeyListResponse {
+        val response: PasskeyListResponse = mePasskeys().request("GET", fetcher = null)
+        val passkeys: List<Passkey>? = response.passkeys
+        return PasskeyListResponse(passkeys.orEmpty())
+    }
+
+    /**
+     * Starts adding a passkey for the signed-in user at `POST /users/me/passkeys/register/start`. Hand the creation
+     * options to Credential Manager, through [dev.thunderid.android.api.auth.PasskeyClient.createCredential], and
+     * the credential it returns to [finishMePasskeyRegistration] with the session token.
+     *
+     * @param relyingPartyId The relying party ID to create the passkey for. When `null`, the server uses the passkey
+     *   relying party ID of the application the token was issued to. It must be a domain the app is associated
+     *   with through Digital Asset Links, or Credential Manager refuses to create the passkey.
+     */
+    suspend fun startMePasskeyRegistration(relyingPartyId: String? = null): PasskeyRegistrationStartResponse {
+        val body: PasskeyRegistrationStartBody =
+            mePasskeys().request(
+                "POST",
+                listOf("register", "start"),
+                body = mapOf("relyingPartyId" to relyingPartyId).filterValues { it != null },
+                fetcher = null,
+            )
+        val options =
+            body.publicKeyCredentialCreationOptions
+                ?: throw IAMException(ThunderIDErrorCode.SERVER_ERROR, "The server sent no passkey creation options")
+        val sessionToken =
+            body.sessionToken ?: throw IAMException(ThunderIDErrorCode.SERVER_ERROR, "The server sent no session token")
+        return PasskeyRegistrationStartResponse(options.toString(), sessionToken)
+    }
+
+    /**
+     * Saves a new passkey for the signed-in user at `POST /users/me/passkeys/register/finish`, and returns it.
+     *
+     * @param credential The credential the device created.
+     * @param sessionToken The session token from [startMePasskeyRegistration].
+     * @param name A name for the passkey, up to [dev.thunderid.android.api.account.PASSKEY_NAME_MAX_LENGTH]
+     *   characters, so the user can tell their passkeys apart. A blank name saves the passkey without one.
+     */
+    suspend fun finishMePasskeyRegistration(
+        credential: PasskeyRegistrationCredential,
+        sessionToken: String,
+        name: String? = null,
+    ): Passkey =
+        mePasskeys().request(
+            "POST",
+            listOf("register", "finish"),
+            body =
+                FinishMePasskeyRegistrationRequest(
+                    name = name?.takeIf { it.isNotBlank() },
+                    publicKeyCredential = credential,
+                    sessionToken = sessionToken,
+                ),
+            fetcher = null,
+        )
+
+    /** Removes one of the signed-in user's passkeys at `DELETE /users/me/passkeys/{id}`. */
+    suspend fun deleteMePasskey(passkeyId: String) {
+        mePasskeys().delete(passkeyId, fetcher = null)
+    }
+
+    /** `/users/me/passkeys` on the API base, through the SDK's own transport: no `http.fetcher`. */
+    private fun mePasskeys(): ManagementTransport {
+        requireInitialized()
+        val http = httpClient ?: throw IAMException(ThunderIDErrorCode.SDK_NOT_INITIALIZED, "Call initialize() before using the SDK")
+        return ManagementTransport(http, "${requireApiBase("call /users/me/passkeys")}/users/me/passkeys", fetcher = null)
     }
 
     // MARK: - Self user attribute verification

@@ -3,6 +3,7 @@
 
 package dev.thunderid.android
 
+import com.google.gson.JsonObject
 import dev.thunderid.android.api.account.AccessibleOrganizationUnits
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsOptions
 import dev.thunderid.android.api.account.AccessibleOrganizationUnitsResponse
@@ -1242,9 +1243,15 @@ class ThunderIDClient internal constructor(
         return httpClient!!.get("/users/me")
     }
 
-    suspend fun getUserSchema(): Map<String, AttributeSchema> {
+    suspend fun getUserSchema(): Map<String, AttributeSchema> = getUserMeta().schema
+
+    /**
+     * Reads `GET /users/me/meta`: the signed-in user's type schema and the self-service flows the server
+     * names, such as [SelfFlows.attributeVerification].
+     */
+    suspend fun getUserMeta(): UsersMeMetaResponse {
         requireInitialized()
-        return httpClient!!.get<UsersMeMetaResponse>("/users/me/meta").schema
+        return UsersMeMetaResponse.from(httpClient!!.get<JsonObject>("/users/me/meta"))
     }
 
     suspend fun updateUserProfile(payload: Map<String, Any>): UserProfile {
@@ -1488,6 +1495,9 @@ class ThunderIDClient internal constructor(
      * value; continue it with the other [verifyAttribute] until the step is
      * [FlowStatus.COMPLETE], which means the server recorded the verification. Read the result from
      * [UserProfile.verifiedAttributes].
+     *
+     * [handle] defaults to the shipped flow. To start the one the server names, pass
+     * `AttributeVerification.resolveFlowHandle(null, getUserMeta().flows)`.
      *
      * The request goes to `/flow/execute` on the API base (`endpoints.backend.apiBaseUrl`, else `baseUrl`)
      * with the signed-in user's access token, from which the server takes the user, and no user or

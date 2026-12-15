@@ -247,11 +247,19 @@ val CustomRenderSpecs: List<ComponentSpec> =
                     Control.Choice("attribute", listOf("email", "mobile_number")),
                     Control.Text("flowHandle"),
                 ),
-            defaults = mapOf("attribute" to "email", "flowHandle" to "default-self-attribute-verification-flow"),
+            defaults = mapOf("attribute" to "email", "flowHandle" to ""),
             stories = CUSTOM_STORIES,
             code = { story, props ->
-                val args = "attribute = ${quote(props.text("attribute"))}, flowHandle = ${quote(props.text("flowHandle"))}"
-                val head = if (story == "live") "VerifyAttribute($args, onCancel = { /* close */ })" else "BaseVerifyAttribute($args)"
+                val handle = props.text("flowHandle")
+                val args =
+                    "attribute = ${quote(props.text("attribute"))}" +
+                        if (handle.isBlank()) "" else ", flowHandle = ${quote(handle)}"
+                val head =
+                    if (story == "live") {
+                        "VerifyAttribute($args, onDone = { /* close */ }, onCancel = { /* close */ })"
+                    } else {
+                        "BaseVerifyAttribute($args, onDone = { /* close */ })"
+                    }
                 """
                 |$head { step ->
                 |    Card {
@@ -269,6 +277,8 @@ val CustomRenderSpecs: List<ComponentSpec> =
                 |            }
                 |        }
                 |        step.resendActionId?.let { id -> TextButton(onClick = { step.resend(id) }) { Text("Resend") } }
+                |        // A link step has nothing to submit: Done re-reads the profile, then calls onDone.
+                |        if (step.isAwaitingLink) Button(onClick = { step.done() }) { Text("Done") }
                 |    }
                 |}
                 """.trimMargin()
@@ -720,7 +730,7 @@ private fun CustomVerifyAttribute(
         }
 
         !started -> {
-            Button(onClick = { started = true }) { Text("Start verification (sends a code)") }
+            Button(onClick = { started = true }) { Text("Start verification (sends a code or a link)") }
         }
 
         live -> {

@@ -165,7 +165,7 @@ internal fun VerificationActionButton(
 internal fun VerifyAttributeDialog(
     field: ProfileField,
     state: UserProfileState,
-    flowHandle: String,
+    flowHandle: String?,
     i18n: ThunderIDI18n,
 ) {
     val label = field.schema.displayName ?: field.schema.description ?: field.name

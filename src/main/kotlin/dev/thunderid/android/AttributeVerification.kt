@@ -9,8 +9,23 @@ package dev.thunderid.android
  * `UsersClient.sendAttributeVerification` runs as an `ADMIN_INITIATED` flow.
  */
 object AttributeVerification {
-    /** Handle of the self attribute verification flow the server ships, used unless the app names another. */
+    /**
+     * Handle of the self attribute verification flow the server ships. The components start it when neither
+     * the app nor the server names another; [ThunderIDClient.verifyAttribute] defaults to it.
+     */
     const val DEFAULT_FLOW_HANDLE: String = "default-self-attribute-verification-flow"
+
+    /**
+     * The handle to start a self attribute verification with: [flowHandle] when the app names one, else the
+     * flow `GET /users/me/meta` names in [selfFlows], else [DEFAULT_FLOW_HANDLE]. A blank handle counts as none.
+     */
+    fun resolveFlowHandle(
+        flowHandle: String?,
+        selfFlows: SelfFlows?,
+    ): String =
+        flowHandle?.takeIf { it.isNotBlank() }
+            ?: selfFlows?.attributeVerification?.handle?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_FLOW_HANDLE
 
     /** Flow input naming the attribute to verify on the initiating request. */
     const val ATTRIBUTE_INPUT: String = "attribute"

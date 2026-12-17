@@ -181,7 +181,7 @@ internal class VerifyAttributeController(
     val state: VerifyAttributeState,
     private val thunderState: ThunderIDState,
     private val attribute: String,
-    private val flowHandle: String,
+    private val flowHandle: String?,
     private val hasDisplayName: Boolean,
 ) {
     var onComplete: (() -> Unit)? = null
@@ -226,7 +226,10 @@ internal class VerifyAttributeController(
                 optional { thunderState.client.getFlowMeta(applicationId, i18n.activeLocale) }
                     ?.let { state.templateResolver = FlowTemplateResolver(it) }
             }
-            handle(thunderState.client.verifyAttribute(attribute, flowHandle))
+            // The server's flows are read only when the app names none; a failed read stops the start.
+            val selfFlows = if (flowHandle.isNullOrBlank()) thunderState.getSelfFlows() else null
+            val resolvedHandle = AttributeVerification.resolveFlowHandle(flowHandle, selfFlows)
+            handle(thunderState.client.verifyAttribute(attribute, resolvedHandle))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -363,13 +366,15 @@ internal class VerifyAttributeController(
 
 /**
  * Unstyled base variant (spec §8.3). Verifies one of the signed-in user's attributes, such as their
- * email address, by running the `SELF` flow named by [flowHandle]. The flow sends a code or a
+ * email address, by running a `SELF` flow: [flowHandle] when the app names one, else the flow
+ * `GET /users/me/meta` names, else [AttributeVerification.DEFAULT_FLOW_HANDLE]. The flow sends a code or a
  * link to the attribute's current value, and [content] renders the steps it describes from
  * [VerifyAttributeState].
  *
  * Each time it is shown it starts one verification, which sends a message, and never retries it. Key
  * it per attribute. It waits for the user schema and refuses, without a request, an attribute the
- * schema does not declare as a top-level `email` or `mobile` property.
+ * schema does not declare as a top-level `email` or `mobile` property. With no [flowHandle] it also
+ * reads the server's flows; if that read fails it starts nothing and reports the failure to [onError].
  *
  * After the server records the verification it re-reads `/users/me` into the signed-in user's state,
  * then calls [onComplete]. [VerifyAttributeState.done] does the same for a link the user opens outside
@@ -380,7 +385,7 @@ internal class VerifyAttributeController(
 fun BaseVerifyAttribute(
     attribute: String,
     modifier: Modifier = Modifier,
-    flowHandle: String = AttributeVerification.DEFAULT_FLOW_HANDLE,
+    flowHandle: String? = null,
     attributeDisplayName: String? = null,
     onComplete: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null,
@@ -429,7 +434,7 @@ fun BaseVerifyAttribute(
 fun VerifyAttribute(
     attribute: String,
     modifier: Modifier = Modifier,
-    flowHandle: String = AttributeVerification.DEFAULT_FLOW_HANDLE,
+    flowHandle: String? = null,
     attributeDisplayName: String? = null,
     onComplete: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null,

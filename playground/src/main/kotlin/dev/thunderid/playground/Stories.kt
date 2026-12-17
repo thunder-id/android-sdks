@@ -3,6 +3,7 @@
 
 package dev.thunderid.playground
 
+import dev.thunderid.android.AttributeVerification
 import dev.thunderid.compose.i18n.ThunderIDI18n
 
 /** A prop the Controls panel can edit. */
@@ -162,18 +163,29 @@ val ComponentSpecs: List<ComponentSpec> =
                     Control.Choice("attribute", listOf("email", "mobile_number")),
                     Control.Text("flowHandle"),
                 ),
-            defaults = mapOf("attribute" to "email", "flowHandle" to "default-self-attribute-verification-flow"),
+            // An empty handle starts the flow the server names in GET /users/me/meta, else the shipped one.
+            defaults = mapOf("attribute" to "email", "flowHandle" to ""),
             stories =
                 listOf(
-                    Story("live", "Live verification", emptyMap()),
-                    Story("profile", "UserProfile status", emptyMap()),
+                    Story("live", "Live verification", mapOf("flowHandle" to "")),
+                    Story(
+                        "namedFlow",
+                        "Flow named by the app",
+                        mapOf("flowHandle" to AttributeVerification.DEFAULT_FLOW_HANDLE),
+                    ),
+                    Story("profile", "UserProfile status", mapOf("flowHandle" to "")),
                 ),
             code = { story, props ->
+                val handle = props.text("flowHandle")
                 if (story == "profile") {
-                    "UserProfile(\n    verificationFlowHandle = ${quote(props.text("flowHandle"))},\n)"
+                    if (handle.isBlank()) {
+                        "UserProfile()"
+                    } else {
+                        "UserProfile(\n    verificationFlowHandle = ${quote(handle)},\n)"
+                    }
                 } else {
                     "VerifyAttribute(\n    attribute = ${quote(props.text("attribute"))},\n" +
-                        "    flowHandle = ${quote(props.text("flowHandle"))},\n" +
+                        (if (handle.isBlank()) "" else "    flowHandle = ${quote(handle)},\n") +
                         "    onComplete = { /* verified */ },\n" +
                         "    onError = { message -> /* show message */ },\n" +
                         "    onCancel = { /* close */ },\n)"

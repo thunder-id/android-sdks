@@ -6,6 +6,7 @@ package dev.thunderid.compose.components.account
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import dev.thunderid.android.AttributeSchema
+import dev.thunderid.android.AttributeVerification
 import dev.thunderid.android.EmbeddedFlowResponse
 import dev.thunderid.android.EmbeddedSignInPayload
 import dev.thunderid.android.FlowAction
@@ -58,6 +59,11 @@ class VerifyAttributeTest {
     private val profileReads = mutableListOf<UserProfile?>()
     private var completions = 0
     private var dones = 0
+
+    /** `flows` in the `/users/me/meta` answer, its status, and how often it was read. */
+    private var metaFlows: Any? = null
+    private var metaStatus = 200
+    private var metaReads = 0
 
     private val verifiedProfile =
         UserProfile(
@@ -147,10 +153,17 @@ class VerifyAttributeTest {
             ThunderIDClient(
                 ThunderIDFetcher { request ->
                     val uri = URI(request.url)
+                    if (uri.path == "/users/me/meta") {
+                        metaReads++
+                        if (metaStatus != 200) return@ThunderIDFetcher ThunderIDHttpResponse(metaStatus, "{}")
+                    }
                     val response: Any =
                         when (uri.path) {
                             "/users/me/meta" -> {
-                                mapOf("schema" to api.getUserSchema())
+                                buildMap {
+                                    put("schema", api.getUserSchema())
+                                    metaFlows?.let { put("flows", it) }
+                                }
                             }
 
                             "/users/me" -> {
@@ -198,11 +211,12 @@ class VerifyAttributeTest {
 
     private fun TestScope.controller(
         attribute: String = "email",
-        flowHandle: String = "default-self-attribute-verification-flow",
+        flowHandle: String? = "default-self-attribute-verification-flow",
         i18n: ThunderIDI18n = ThunderIDI18n(),
+        thunderState: ThunderIDState = ThunderIDState(client, i18n, this),
     ) = VerifyAttributeController(
         state = VerifyAttributeState(claimLabel(attribute)),
-        thunderState = ThunderIDState(client, i18n, this),
+        thunderState = thunderState,
         attribute = attribute,
         flowHandle = flowHandle,
         hasDisplayName = false,
@@ -212,6 +226,11 @@ class VerifyAttributeTest {
         onDone = { dones++ }
         onProfileRead = { profileReads += it }
     }
+
+    private fun TestScope.cachedSchemaState() =
+        ThunderIDState(client, ThunderIDI18n(), this).apply {
+            userSchema = mapOf("email" to AttributeSchema(type = "email"))
+        }
 
     // ── Starting ────────────────────────────────────────────────────────────
 
@@ -235,6 +254,79 @@ class VerifyAttributeTest {
 
             controller(flowHandle = "custom-verification").start()
 
+            coVerify(exactly = 1) { api.verifyAttribute("email", "custom-verification") }
+        }
+
+    @Test
+    fun `starts the flow the server names when the app names none`() =
+        runTest {
+            metaFlows = mapOf("attributeVerification" to mapOf("handle" to "email-link"))
+            coEvery { api.verifyAttribute("email", any()) } returns codeStep()
+            val controller = controller(flowHandle = null)
+
+            controller.start()
+
+            coVerify(exactly = 1) { api.verifyAttribute("email", "email-link") }
+            assertEquals(VerifyAttributePhase.ACTIVE, controller.state.phase)
+            assertEquals(1, metaReads)
+        }
+
+    @Test
+    fun `the flow the app names wins over the server's`() =
+        runTest {
+            metaFlows = mapOf("attributeVerification" to mapOf("handle" to "email-link"))
+            coEvery { api.verifyAttribute("email", any()) } returns codeStep()
+
+            controller(flowHandle = "custom-verification").start()
+
+            coVerify(exactly = 1) { api.verifyAttribute("email", "custom-verification") }
+        }
+
+    @Test
+    fun `starts the shipped flow when the server names none`() =
+        runTest {
+            coEvery { api.verifyAttribute("email", any()) } returns codeStep()
+
+            controller(flowHandle = null).start()
+
+            coVerify(exactly = 1) { api.verifyAttribute("email", AttributeVerification.DEFAULT_FLOW_HANDLE) }
+        }
+
+    @Test
+    fun `a blank app handle counts as none`() =
+        runTest {
+            metaFlows = mapOf("attributeVerification" to mapOf("handle" to "email-link"))
+            coEvery { api.verifyAttribute("email", any()) } returns codeStep()
+
+            controller(flowHandle = " ").start()
+
+            coVerify(exactly = 1) { api.verifyAttribute("email", "email-link") }
+        }
+
+    @Test
+    fun `a failed flows read starts no flow`() =
+        runTest {
+            metaStatus = 500
+            // The schema is already cached, so the flows need a read of their own.
+            val thunderState = cachedSchemaState()
+            val controller = controller(flowHandle = null, thunderState = thunderState)
+
+            controller.start()
+
+            coVerify(exactly = 0) { api.verifyAttribute(any<String>(), any()) }
+            assertEquals(1, metaReads)
+            assertEquals(1, reported.size)
+        }
+
+    @Test
+    fun `an app handle needs no flows read`() =
+        runTest {
+            coEvery { api.verifyAttribute("email", any()) } returns codeStep()
+            val controller = controller(flowHandle = "custom-verification", thunderState = cachedSchemaState())
+
+            controller.start()
+
+            assertEquals(0, metaReads)
             coVerify(exactly = 1) { api.verifyAttribute("email", "custom-verification") }
         }
 

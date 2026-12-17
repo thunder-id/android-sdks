@@ -3,7 +3,11 @@
 
 package dev.thunderid.android
 
+import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 
 /**
  * The authenticated user.
@@ -92,9 +96,58 @@ data class AttributeSchema(
     val unique: Boolean? = null,
 )
 
-data class UsersMeMetaResponse(
-    val schema: Map<String, AttributeSchema> = emptyMap(),
+/** A `SELF` flow the server names for a self-service task. */
+data class SelfFlow(
+    /** Handle to start the flow with. */
+    val handle: String,
 )
+
+/**
+ * The `SELF` flows the server names for self-service tasks, from `GET /users/me/meta`. A task the server
+ * names no flow for is `null`.
+ */
+data class SelfFlows(
+    /** The flow that verifies one of the user's attributes, such as their email address. */
+    val attributeVerification: SelfFlow? = null,
+) {
+    internal companion object {
+        /** Reads [element] leniently: an entry of another shape reads as not named. */
+        fun from(element: JsonElement?): SelfFlows {
+            val flows = element?.takeIf { it.isJsonObject }?.asJsonObject ?: return SelfFlows()
+            return SelfFlows(attributeVerification = flow(flows.get("attributeVerification")))
+        }
+
+        private fun flow(element: JsonElement?): SelfFlow? {
+            val handle = element?.takeIf { it.isJsonObject }?.asJsonObject?.get("handle")
+            if (handle == null || !handle.isJsonPrimitive || !handle.asJsonPrimitive.isString) return null
+            return handle.asString.takeIf { it.isNotBlank() }?.let { SelfFlow(it) }
+        }
+    }
+}
+
+/** Response of `GET /users/me/meta`: the user type schema and the self-service flows the server names. */
+data class UsersMeMetaResponse(
+    /** The attribute schema of the user's type, keyed by attribute name. */
+    val schema: Map<String, AttributeSchema> = emptyMap(),
+    /** The self-service flows the server names; empty when it names none. */
+    val flows: SelfFlows = SelfFlows(),
+) {
+    internal companion object {
+        private val schemaType = object : TypeToken<Map<String, AttributeSchema>>() {}.type
+
+        /**
+         * Reads only `schema` and `flows`, so a key the server adds later never stops the schema from
+         * loading, and `flows` of another shape reads as naming no flow.
+         */
+        fun from(body: JsonObject): UsersMeMetaResponse {
+            val schema = body.get("schema")?.takeUnless { it.isJsonNull }
+            return UsersMeMetaResponse(
+                schema = schema?.let { Gson().fromJson<Map<String, AttributeSchema>>(it, schemaType) }.orEmpty(),
+                flows = SelfFlows.from(body.get("flows")),
+            )
+        }
+    }
+}
 
 data class TokenResponse(
     @SerializedName("access_token") val accessToken: String,

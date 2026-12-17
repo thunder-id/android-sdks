@@ -653,8 +653,9 @@ class ChecksController(
     }
 
     /**
-     * Reports which attributes can be verified and their status. It does not start a verification,
-     * which sends a code; the VerifyAttribute story in the explorer does.
+     * Reports which attributes can be verified, their status, and the flow a verification starts when
+     * the app names none. It does not start one, which sends a code or a link; the VerifyAttribute story
+     * in the explorer does.
      */
     private suspend fun attributeVerification(state: ThunderIDState): CheckResult {
         if (!state.isSignedIn) return fail("Not signed in. Sign in first.")
@@ -665,7 +666,10 @@ class ChecksController(
             state.client.getUserProfile().verifiedAttributes
                 ?: return fail("/users/me reports no verifiedAttributes; the server does not support verification")
         val statuses = verifiable.joinToString(", ") { "$it ${if (it in verified) "verified" else "unverified"}" }
-        return pass("$statuses. Run the VerifyAttribute story to verify one.")
+        val selfFlows = state.getSelfFlows()
+        val flow = AttributeVerification.resolveFlowHandle(null, selfFlows)
+        val source = if (selfFlows.attributeVerification != null) "named by the server" else "shipped default"
+        return pass("$statuses; starts $flow ($source). Run the VerifyAttribute story to verify one.")
     }
 
     /**

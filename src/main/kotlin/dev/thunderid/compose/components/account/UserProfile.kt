@@ -413,7 +413,8 @@ class UserProfileState {
  * Editable, schema-driven user profile form (spec §8.4 Presentation). Shows Verified or Unverified
  * beside each email and mobile attribute when the server reports verification, offers Verify for an
  * unverified stored value, and opens verification by itself after a changed email is saved. Verification
- * runs the `SELF` flow named by [verificationFlowHandle].
+ * runs the `SELF` flow named by [verificationFlowHandle], else the one `GET /users/me/meta` names, else
+ * [AttributeVerification.DEFAULT_FLOW_HANDLE].
  */
 @Composable
 fun UserProfile(
@@ -421,7 +422,7 @@ fun UserProfile(
     attributeMapping: Map<String, List<String>> = emptyMap(),
     onSaved: (() -> Unit)? = null,
     onError: (() -> Unit)? = null,
-    verificationFlowHandle: String = AttributeVerification.DEFAULT_FLOW_HANDLE,
+    verificationFlowHandle: String? = null,
 ) {
     val thunderState = LocalThunderID.current
     val i18n = thunderState.i18n

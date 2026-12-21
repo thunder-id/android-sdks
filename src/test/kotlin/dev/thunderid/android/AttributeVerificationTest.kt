@@ -371,4 +371,73 @@ class AttributeVerificationTest {
         assertFalse(AttributeVerification.isVerifiableType("string"))
         assertFalse(AttributeVerification.isVerifiableType(null))
     }
+
+    // ── The flow the server names ───────────────────────────────────────────
+
+    private suspend fun meta(body: String): UsersMeMetaResponse {
+        transport.answer = { ThunderIDHttpResponse(200, body) }
+        return client().getUserMeta()
+    }
+
+    @Test
+    fun `getUserMeta reads the schema and the flow the server names, with the access token`() =
+        runTest {
+            val meta =
+                meta(
+                    """{"schema":{"email":{"type":"email"}},""" +
+                        """"flows":{"attributeVerification":{"handle":"email-link"}}}""",
+                )
+
+            assertEquals("email", meta.schema["email"]?.type)
+            assertEquals(SelfFlows(SelfFlow("email-link")), meta.flows)
+            val request = transport.requests.single()
+            assertEquals("GET", request.method)
+            assertEquals("$BASE_URL/users/me/meta", request.url)
+            assertEquals("Bearer user-token", request.headers["Authorization"])
+        }
+
+    @Test
+    fun `a server that names no flow leaves it unset`() =
+        runTest {
+            assertNull(meta("""{"schema":{}}""").flows.attributeVerification)
+            assertNull(meta("""{"schema":{},"flows":{}}""").flows.attributeVerification)
+            assertNull(meta("""{"schema":{},"flows":null}""").flows.attributeVerification)
+        }
+
+    @Test
+    fun `flows of another shape name no flow and still load the schema`() =
+        runTest {
+            listOf(
+                """"flows":{"attributeVerification":"email-link"}""" to null,
+                """"flows":{"attributeVerification":{"handle":7}}""" to null,
+                """"flows":{"attributeVerification":{"handle":" "}}""" to null,
+                """"flows":"email-link"""" to null,
+                """"flows":{"attributeVerification":{"handle":"email-link","next":{}}},"later":[1]""" to
+                    SelfFlow("email-link"),
+            ).forEach { (flows, expected) ->
+                val meta = meta("""{"schema":{"email":{"type":"email"}},$flows}""")
+                assertEquals("email", meta.schema["email"]?.type)
+                assertEquals(flows, expected, meta.flows.attributeVerification)
+            }
+        }
+
+    @Test
+    fun `a missing or null schema reads as empty`() =
+        runTest {
+            assertTrue(meta("""{}""").schema.isEmpty())
+            assertTrue(meta("""{"schema":null}""").schema.isEmpty())
+        }
+
+    @Test
+    fun `the app's handle wins, then the server's, then the shipped one`() {
+        val named = SelfFlows(SelfFlow("email-link"))
+        val shipped = AttributeVerification.DEFAULT_FLOW_HANDLE
+
+        assertEquals("app-flow", AttributeVerification.resolveFlowHandle("app-flow", named))
+        assertEquals("email-link", AttributeVerification.resolveFlowHandle(null, named))
+        assertEquals("email-link", AttributeVerification.resolveFlowHandle(" ", named))
+        assertEquals(shipped, AttributeVerification.resolveFlowHandle(null, SelfFlows(SelfFlow(" "))))
+        assertEquals(shipped, AttributeVerification.resolveFlowHandle(null, SelfFlows()))
+        assertEquals(shipped, AttributeVerification.resolveFlowHandle(null, null))
+    }
 }

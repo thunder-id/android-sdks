@@ -8,10 +8,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.thunderid.android.AttributeSchema
+import dev.thunderid.android.SelfFlows
 import dev.thunderid.android.ThunderIDClient
 import dev.thunderid.android.ThunderIDConfig
 import dev.thunderid.android.User
 import dev.thunderid.android.UserProfile
+import dev.thunderid.android.UsersMeMetaResponse
 import dev.thunderid.android.api.management.Project
 import dev.thunderid.compose.i18n.ThunderIDI18n
 import dev.thunderid.compose.management.ResourceInvalidator
@@ -48,12 +50,20 @@ class ThunderIDState(
     var fetchUserProfileEnabled: Boolean = true
         internal set
 
-    /** Cached `GET /users/me/meta` result, shared by every mounted component that needs the
-     * user type schema (e.g. [dev.thunderid.compose.components.account.UserProfile]
+    /** The user type schema from `GET /users/me/meta`, shared by every mounted component that needs
+     * it (e.g. [dev.thunderid.compose.components.account.UserProfile]
      * and [dev.thunderid.compose.components.account.ChangeCredential]), so a screen
      * that mounts several of them issues one request instead of one per component. */
     var userSchema by mutableStateOf<Map<String, AttributeSchema>?>(null)
         internal set
+
+    /** The self-service flows the server names, cached from the same `GET /users/me/meta` read as
+     * [userSchema]. */
+    var selfFlows by mutableStateOf<SelfFlows?>(null)
+        internal set
+
+    /** Advanced when the cache is cleared, so a read started before that does not refill it. */
+    private var metaGeneration = 0
     private val schemaMutex = Mutex()
 
     val isSignedIn: Boolean get() = user != null
@@ -115,6 +125,8 @@ class ThunderIDState(
             val signedIn = client.isSignedIn()
             user = if (signedIn) client.getUser() else null
             userSchema = null
+            selfFlows = null
+            metaGeneration++
             if (signedIn && fetchUserProfileEnabled) launchUserProfileSync()
             error = null
         } catch (e: Exception) {
@@ -126,12 +138,27 @@ class ThunderIDState(
 
     /** Returns the cached user type schema, fetching it once on first access. Concurrent callers
      * during that first fetch share the same in-flight request rather than issuing their own. */
-    suspend fun getUserSchema(): Map<String, AttributeSchema> {
-        userSchema?.let { return it }
-        return schemaMutex.withLock {
-            userSchema ?: client.getUserSchema().also { userSchema = it }
+    suspend fun getUserSchema(): Map<String, AttributeSchema> = userSchema ?: getUserMeta().schema
+
+    /** Returns the cached self-service flows the server names, from the same request as the schema. */
+    suspend fun getSelfFlows(): SelfFlows = selfFlows ?: getUserMeta().flows
+
+    private suspend fun getUserMeta(): UsersMeMetaResponse =
+        schemaMutex.withLock {
+            val schema = userSchema
+            val flows = selfFlows
+            if (schema != null && flows != null) {
+                UsersMeMetaResponse(schema, flows)
+            } else {
+                val generation = metaGeneration
+                client.getUserMeta().also {
+                    if (generation == metaGeneration) {
+                        userSchema = it.schema
+                        selfFlows = it.flows
+                    }
+                }
+            }
         }
-    }
 
     /** Merges [profile]'s attributes into [user]'s claims and syncs the client's cache to match. */
     internal fun mergeUserProfile(profile: UserProfile) {
@@ -172,6 +199,8 @@ class ThunderIDState(
             client.sessionEnded.collect {
                 user = null
                 userSchema = null
+                selfFlows = null
+                metaGeneration++
             }
         }
     }

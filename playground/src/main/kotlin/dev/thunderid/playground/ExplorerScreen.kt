@@ -471,7 +471,7 @@ private fun VerifyAttributeStory(
         }
 
         !started -> {
-            Button(onClick = { started = true }) { Text("Start verification (sends a code)") }
+            Button(onClick = { started = true }) { Text("Start verification (sends a code or a link)") }
         }
 
         else -> {

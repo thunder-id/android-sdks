@@ -1,3 +1,10 @@
+## 1.22.0
+
+### 🚀 Features
+* Start the self attribute verification flow the server names by @PasinduYeshan in https://github.com/thunder-id/android-sdks/pull/84
+
+**Full Changelog**: https://github.com/thunder-id/android-sdks/compare/v1.21.0...v1.22.0
+
 ## 1.21.0
 
 ### 🚀 Features

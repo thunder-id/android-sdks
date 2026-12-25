@@ -106,6 +106,36 @@ class PlatformApiTest {
         }
 
     @Test
+    fun `vc-issuer connections are listed by category and report presentation definition usages`() =
+        runTest {
+            val fetcher =
+                PlatformFetcher {
+                    if (it.url.endsWith("/usages")) {
+                        """{"count":1,"usages":[{"id":"pd-1","resourceType":"presentationDefinition",""" +
+                            """"displayName":"Age check","behaviorOnDelete":"restrict"}]}"""
+                    } else {
+                        """{"totalResults":1,"startIndex":1,"count":1,"connections":[{"id":"vc-1","name":"PID issuer",""" +
+                            """"type":"vc-issuer","categories":["credential-issuer"]}]}"""
+                    }
+                }
+            val connections = client(fetcher).connections
+
+            val listed = connections.list(category = ConnectionCategory.CREDENTIAL_ISSUER)
+            val usages = connections.getUsages(ConnectionType.VC_ISSUER, "vc-1")
+
+            assertEquals(
+                listOf(
+                    "GET $BASE_URL/connections?category=credential-issuer",
+                    "GET $BASE_URL/connections/vc-issuer/vc-1/usages",
+                ),
+                fetcher.calls(),
+            )
+            assertEquals(ConnectionType.VC_ISSUER, listed.connections.single().type)
+            assertEquals(listOf(ConnectionCategory.CREDENTIAL_ISSUER), listed.connections.single().categories)
+            assertEquals("presentationDefinition", usages.usages.single().resourceType)
+        }
+
+    @Test
     fun `a connection keeps the vendor fields apart from the common ones`() =
         runTest {
             val fetcher =

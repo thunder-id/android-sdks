@@ -34,6 +34,10 @@ enum class ConnectionType(
     @SerializedName("sms-gateway")
     SMS_GATEWAY("sms-gateway"),
 
+    /** An OpenID4VP credential issuer that presentation definitions trust by ID. */
+    @SerializedName("vc-issuer")
+    VC_ISSUER("vc-issuer"),
+
     @SerializedName("twilio")
     TWILIO("twilio"),
 
@@ -47,6 +51,9 @@ enum class ConnectionCategory(
 ) {
     @SerializedName("identity-provider")
     IDENTITY_PROVIDER("identity-provider"),
+
+    @SerializedName("credential-issuer")
+    CREDENTIAL_ISSUER("credential-issuer"),
 
     @SerializedName("sms-provider")
     SMS_PROVIDER("sms-provider"),
